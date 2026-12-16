@@ -8,56 +8,75 @@ from urllib.request import pathname2url
 
 import gi
 
-gi.require_version("Gtk", "3.0")
-from gi.repository import GLib, Gtk  # noqa: E402
+from .compat import GTK4, Gtk, box_pack, show_all
 
-try:
-    gi.require_version("WebKit2", "4.0")
-    from gi.repository import WebKit2
-    WEBKIT = "webkit2"
-except (ImportError, ValueError):
+if GTK4:
+    WEBKIT = None
+    WebKit2 = None
     try:
         gi.require_version("WebKit", "6.0")
-        from gi.repository import WebKit as WebKit2  # GTK4 build
-        WEBKIT = "webkitgtk6"
+        from gi.repository import WebKit as WebKit2
+        WEBKIT = "webkit6"
     except (ImportError, ValueError):
-        WebKit2 = None
-        WEBKIT = None
+        pass
+else:
+    WEBKIT = None
+    WebKit2 = None
+    for _version in ("4.0", "4.1"):
+        try:
+            gi.require_version("WebKit2", _version)
+            from gi.repository import WebKit2
+            WEBKIT = "webkit2"
+            break
+        except (ImportError, ValueError):
+            continue
 
 
-class WebKitPreview(Gtk.Box):
-    """Embedded preview using WebKit2GTK (GTK3 branch of gedit)."""
+def file_uri(path):
+    return "file://" + quote(pathname2url(str(path)))
 
-    def __init__(self):
-        super().__init__(orientation=Gtk.Orientation.VERTICAL)
-        self.view = WebKit2.WebView()
-        settings = self.view.get_settings()
-        settings.set_enable_javascript(True)
-        self._last_html = ""
-        self._base_uri = None
-        self.pack_start(self.view, True, True, 0)
-        self.show_all()
 
-    def show_html(self, body_html, base_uri):
-        self._last_html = body_html
-        self._base_uri = base_uri
-        self.view.load_html(body_html, base_uri)
+if WEBKIT is not None:
 
-    def scroll_fraction(self):
-        title = self.view.get_title() or ""
-        if title.startswith("mdp:"):
+    class WebKitPreview(Gtk.Box):
+        """Embedded preview using WebKitGTK."""
+
+        def __init__(self):
+            super().__init__(orientation=Gtk.Orientation.VERTICAL)
+            self.view = WebKit2.WebView()
             try:
-                return float(title[4:])
-            except ValueError:
-                return None
-        return None
+                self.view.get_settings().set_enable_javascript(True)
+            except Exception:
+                pass
+            box_pack(self, self.view, expand=True)
+            show_all(self)
 
-    def set_scroll_fraction(self, frac):
-        if frac is None:
-            return
-        self.view.run_javascript(
-            "window.scrollTo(0, %f * (document.documentElement.scrollHeight "
-            "- window.innerHeight));" % frac, None, None)
+        def show_html(self, body_html, base_uri):
+            self.view.load_html(body_html, base_uri)
+
+        def scroll_fraction(self):
+            title = self.view.get_title() or ""
+            if title.startswith("mdp:"):
+                try:
+                    return float(title[4:])
+                except ValueError:
+                    return None
+            return None
+
+        def set_scroll_fraction(self, frac):
+            if frac is None:
+                return
+            script = (
+                "window.scrollTo(0, %f * (document.documentElement.scrollHeight "
+                "- window.innerHeight));" % frac
+            )
+            try:
+                if GTK4:
+                    self.view.evaluate_javascript(script, -1, None, None, None, None, None)
+                else:
+                    self.view.run_javascript(script, None, None)
+            except Exception:
+                pass
 
 
 class BrowserPreview(Gtk.Box):
@@ -73,9 +92,9 @@ class BrowserPreview(Gtk.Box):
             label="WebKit is not available. Preview opens in your browser.")
         self._button = Gtk.Button(label="Open / Refresh in browser")
         self._button.connect("clicked", self._on_clicked)
-        self.pack_start(label, False, False, 0)
-        self.pack_start(self._button, False, False, 0)
-        self.show_all()
+        box_pack(self, label)
+        box_pack(self, self._button)
+        show_all(self)
 
     def _on_clicked(self, _button):
         if self._path.exists():
@@ -93,10 +112,6 @@ class BrowserPreview(Gtk.Box):
 
     def set_scroll_fraction(self, frac):
         pass
-
-
-def file_uri(path):
-    return "file://" + quote(pathname2url(str(path)))
 
 
 def create_preview():

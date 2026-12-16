@@ -38,6 +38,8 @@ def install():
         Window=object,
         Document=object,
         WindowActivatable=type("WindowActivatable", (), {}),
+        major_version=lambda: 48,
+        minor_version=lambda: 1,
     )
 
     gi_mod = types.ModuleType("gi")
