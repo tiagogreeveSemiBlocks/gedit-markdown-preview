@@ -10,10 +10,22 @@ PLUGIN_FILE="markdown-preview.plugin"
 fail() { echo "ERROR: $*" >&2; exit 1; }
 
 command -v python3 >/dev/null || fail "python3 is required"
-python3 -c "import gi" 2>/dev/null || fail "python3-gi (PyGObject) is required"
-python3 -c "import markdown" 2>/dev/null \
-  || echo "NOTE: python3-markdown not found; the fallback renderer will be used." \
-  && true
+
+PYTHON=""
+for cand in python3 /usr/bin/python3; do
+  if "$cand" -c "import gi" 2>/dev/null; then
+    PYTHON="$cand"
+    break
+  fi
+done
+
+if [[ -z "$PYTHON" ]]; then
+  echo "WARNING: no Python on PATH has PyGObject (python3-gi)."
+  echo "gedit's own Python may still provide it, so installing anyway."
+else
+  "$PYTHON" -c "import markdown" 2>/dev/null \
+    || echo "NOTE: python3-markdown not found; the fallback renderer will be used."
+fi
 
 if [[ "${1:-}" == "--system" ]]; then
   PLUGIN_DIR="/usr/local/share/gedit/plugins"
