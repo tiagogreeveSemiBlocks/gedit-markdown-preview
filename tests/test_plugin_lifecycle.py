@@ -1,0 +1,233 @@
+"""Headless lifecycle tests: run the plugin against fakes of the gedit 48 API.
+
+These simulate window signals (including the argument-less gedit 48
+variants), the TeplPanel/legacy panel APIs, documents and actions, so the
+wiring bugs that previously only surfaced in a real gedit are caught here.
+"""
+
+import unittest
+from unittest import mock
+
+try:
+    import gi  # noqa: F401
+except ImportError:
+    from gi_stub import install
+    install()
+
+from markdown_preview.plugin import WindowHelper  # noqa: E402
+
+
+class FakeSignalEmitter:
+    def __init__(self):
+        self._handlers = {}
+
+    def connect(self, signal, callback):
+        self._handlers.setdefault(signal, []).append(callback)
+        return len(self._handlers[signal])
+
+    def disconnect(self, handler_id):
+        pass
+
+    def emit(self, signal, *args):
+        for callback in list(self._handlers.get(signal, [])):
+            callback(self, *args)
+
+
+class FakeDocument(FakeSignalEmitter):
+    def __init__(self, text="# Hello\n\nSome *text*.\n", path="/tmp/test.md"):
+        super().__init__()
+        self._text = text
+        self._location = FakeLocation(path) if path else None
+
+    def get_language(self):
+        if self._location and self._location.get_path().endswith(".md"):
+            return FakeLanguage("markdown")
+        return None
+
+    def get_location(self):
+        return self._location
+
+    def get_bounds(self):
+        return (None, None)
+
+    def get_text(self, start, end, include_hidden=True):
+        return self._text
+
+    def set_text(self, text):
+        self._text = text
+
+
+class FakeLanguage:
+    def __init__(self, lang_id):
+        self._id = lang_id
+
+    def get_id(self):
+        return self._id
+
+
+class FakeLocation:
+    def __init__(self, path):
+        self._path = path
+
+    def get_path(self):
+        return self._path
+
+
+class FakeTab(FakeSignalEmitter):
+    def __init__(self, document):
+        super().__init__()
+        self._document = document
+
+    def get_document(self):
+        return self._document
+
+
+class FakeTeplPanel(FakeSignalEmitter):
+    """Panel speaking the gedit 48 TeplPanel API."""
+
+    def __init__(self):
+        super().__init__()
+        self.items = []
+        self.active = "unset"
+
+    def add(self, item):
+        self.items.append(item)
+
+    def set_active(self, item):
+        self.active = item
+
+    def remove(self, item):
+        self.items.remove(item)
+
+
+class FakeLegacyPanel(FakeSignalEmitter):
+    """Panel speaking the classic GeditPanel.add_item API."""
+
+    def __init__(self):
+        super().__init__()
+        self.items = []
+        self.active = "unset"
+
+    def add_item(self, widget, *args):
+        self.items.append(widget)
+
+    def set_active(self, widget, active):
+        self.active = widget if active else None
+
+    def remove_item(self, widget):
+        self.items.remove(widget)
+
+
+class FakeDumbPanel(FakeSignalEmitter):
+    """Panel with no usable API at all."""
+
+
+class FakeWindow(FakeSignalEmitter):
+    def __init__(self, documents, panel):
+        super().__init__()
+        self._documents = documents
+        self._tabs = [FakeTab(doc) for doc in documents]
+        self._panel = panel
+        self.actions = {}
+
+    def get_bottom_panel(self):
+        return self._panel
+
+    def get_documents(self):
+        return self._documents
+
+    def get_active_tab(self):
+        return self._tabs[0] if self._tabs else None
+
+    def get_active_document(self):
+        return self._documents[0] if self._documents else None
+
+    def add_action(self, action):
+        self.actions[action.name] = action
+
+    def remove_action(self, name):
+        self.actions.pop(name, None)
+
+    def get_application(self):
+        return None
+
+    def trigger_toggle(self):
+        self.actions["markdown-preview-toggle"].emit("activate", None)
+
+
+class PluginLifecycleTest(unittest.TestCase):
+    def _browser_mock(self):
+        import markdown_preview.preview as preview_mod
+        return mock.patch.object(preview_mod.subprocess, "Popen")
+
+    def test_tepl_panel_full_lifecycle(self):
+        doc = FakeDocument()
+        panel = FakeTeplPanel()
+        window = FakeWindow([doc], panel)
+
+        helper = WindowHelper(window)
+        self.assertEqual(helper._panel_mode, "tepl")
+        self.assertEqual(len(panel.items), 1)
+
+        window.trigger_toggle()
+        self.assertTrue(helper._visible)
+        self.assertIs(panel.active, panel.items[0])
+
+        window.trigger_toggle()
+        self.assertFalse(helper._visible)
+        self.assertIsNone(panel.active)
+
+        helper.deactivate()
+        self.assertEqual(panel.items, [])
+
+    def test_edit_triggers_render_into_panel(self):
+        doc = FakeDocument()
+        window = FakeWindow([doc], FakeTeplPanel())
+        helper = WindowHelper(window)
+
+        window.trigger_toggle()
+        widget = window._panel.items[0].widget
+        with self._browser_mock():
+            doc.set_text("# New heading\n")
+            doc.emit("changed", None)
+            helper.render()
+
+        self.assertIn("<h1>New heading</h1>",
+                      widget._path.read_text(encoding="utf-8"))
+        helper.deactivate()
+
+    def test_legacy_panel_fallback(self):
+        window = FakeWindow([FakeDocument()], FakeLegacyPanel())
+        helper = WindowHelper(window)
+        self.assertEqual(helper._panel_mode, "legacy")
+        self.assertEqual(len(window._panel.items), 1)
+        helper.deactivate()
+
+    def test_dumb_panel_falls_back_to_browser(self):
+        window = FakeWindow([FakeDocument()], FakeDumbPanel())
+        helper = WindowHelper(window)
+        self.assertEqual(helper._panel_mode, "browser")
+        with self._browser_mock():
+            window.trigger_toggle()
+        helper.deactivate()
+
+    def test_argumentless_signals_are_tolerated(self):
+        doc = FakeDocument()
+        window = FakeWindow([doc], FakeTeplPanel())
+        helper = WindowHelper(window)
+
+        window.emit("tab-added")
+        window.emit("active-tab-changed")
+        window.emit("active-tab-changed", None)
+        window.emit("tab-added", FakeTab(doc))
+        helper.deactivate()
+
+    def test_toggle_action_registered(self):
+        window = FakeWindow([FakeDocument()], FakeTeplPanel())
+        helper = WindowHelper(window)
+        self.assertIn("markdown-preview-toggle", window.actions)
+        helper.deactivate()
+
+
+if __name__ == "__main__":
+    unittest.main()

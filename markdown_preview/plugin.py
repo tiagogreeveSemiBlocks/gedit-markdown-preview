@@ -3,7 +3,7 @@
 import sys
 import traceback
 
-from .compat import GEDIT_MAJOR, GEDIT_MINOR, GTK4, Gedit, Gio, GLib, GObject, Gtk, Tepl  # noqa: F401
+from .compat import GEDIT_MAJOR, GEDIT_MINOR, GTK4, GTK_SOURCE, Gedit, Gio, GLib, GObject, Gtk, Tepl  # noqa: F401
 from . import config
 from .preview import WEBKIT, BrowserPreview, create_preview, file_uri
 from .renderers import get_renderer, render_page
