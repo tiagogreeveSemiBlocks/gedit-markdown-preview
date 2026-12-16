@@ -64,9 +64,10 @@ class WindowHelper(GObject.Object):
         for doc in window.get_documents():
             self._connect_doc(doc)
 
-        _log("gedit=%s.%s gtk=%s(%s dep=%s%s) panel_mode=%s webkit=%s"
+        _log("gedit=%s.%s gtk=%s(%s dep=%s%s) tepl=%s panel_mode=%s webkit=%s"
              % (GEDIT_MAJOR, GEDIT_MINOR, 4 if GTK4 else 3, GTK_SOURCE, GTK_DEP,
                 " MISMATCH" if GTK_MISMATCH else "",
+                "yes" if Tepl is not None else "no",
                 self._panel_mode or "none", WEBKIT or "unavailable"))
 
     # -- setup ------------------------------------------------------------

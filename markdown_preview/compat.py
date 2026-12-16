@@ -100,12 +100,11 @@ if Gtk is None:
             continue
 
 Tepl = None
-if GTK4:
-    try:
-        gi.require_version("Tepl", "6")
-        from gi.repository import Tepl
-    except (ImportError, ValueError):
-        Tepl = None
+try:
+    gi.require_version("Tepl", "6")
+    from gi.repository import Tepl
+except (ImportError, ValueError):
+    Tepl = None
 
 
 def box_pack(box, child, expand=False, fill=True, padding=0):
