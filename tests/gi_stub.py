@@ -90,12 +90,23 @@ def install():
         Object=_Object,
         Property=lambda **kw: None,
     )
+    _timer_ids = [0]
+
+    def _timeout_add(*args):
+        if len(args) > 1 and callable(args[1]):
+            callback, rest = args[1], args[2:]
+        else:
+            callback, rest = args[0], args[1:]
+        _timer_ids[0] += 1
+        callback(*rest)
+        return _timer_ids[0]
+
     glib = _simple(
         SOURCE_REMOVE=0,
         SOURCE_CONTINUE=1,
-        timeout_add=lambda *a, **k: 0,
+        timeout_add=_timeout_add,
         source_remove=lambda *a, **k: None,
-        idle_add=lambda *a, **k: 0,
+        idle_add=_timeout_add,
     )
     gio = _simple(SimpleAction=_FakeSimpleAction)
 
@@ -121,6 +132,10 @@ def install():
 
     tepl = _simple(PanelItem=_FakePanelItem, Panel=_FakeTeplPanel)
 
+    gdk = _simple(
+        keyval_from_name=lambda name: 109,
+        ModifierType=_simple(CONTROL_MASK=1, MOD1_MASK=4),
+    )
     gtk = _simple(
         Box=_FakeBox,
         Orientation=_simple(VERTICAL=0, HORIZONTAL=1),
@@ -142,7 +157,8 @@ def install():
     gi_mod.require_version = lambda *a, **k: None
     repository = types.ModuleType("gi.repository")
     for name, mod in (("GObject", gobject), ("GLib", glib), ("Gio", gio),
-                      ("Gtk", gtk), ("Gedit", gedit), ("Tepl", tepl)):
+                      ("Gtk", gtk), ("Gedit", gedit), ("Tepl", tepl),
+                      ("Gdk", gdk)):
         setattr(repository, name, mod)
     gi_mod.repository = repository
 

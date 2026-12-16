@@ -3,7 +3,7 @@
 import sys
 import traceback
 
-from .compat import GEDIT_MAJOR, GEDIT_MINOR, GTK4, GTK_DEP, GTK_MISMATCH, GTK_SOURCE, Gedit, Gio, GLib, GObject, Gtk, Tepl  # noqa: F401
+from .compat import GEDIT_MAJOR, GEDIT_MINOR, GTK4, GTK_DEP, GTK_MISMATCH, GTK_SOURCE, Gdk, Gedit, Gio, GLib, GObject, Gtk, Tepl  # noqa: F401
 from . import config
 from .preview import WEBKIT, BrowserPreview, create_preview, file_uri
 from .renderers import get_renderer, render_page
@@ -43,6 +43,7 @@ class WindowHelper(GObject.Object):
         self._is_webkit = False
         self._visible = False
         self._pending_id = None
+        self._accel_group = None
 
         self._action = Gio.SimpleAction.new(ACTION_NAME, None)
         self._action.connect("activate", self._on_toggle)
@@ -70,21 +71,50 @@ class WindowHelper(GObject.Object):
                 "yes" if Tepl is not None else "no",
                 self._panel_mode or "none", WEBKIT or "unavailable"))
 
+        GLib.idle_add(self._initial_render)
+
     # -- setup ------------------------------------------------------------
 
     def _load_renderers(self):
         config.load_user_renderers()
 
     def _add_accel(self):
+        if not GTK4 and Gdk is not None:
+            try:
+                group = Gtk.AccelGroup()
+                self.window.add_accel_group(group)
+                keyval = Gdk.keyval_from_name("m")
+                mods = Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.MOD1_MASK
+                group.connect(keyval, mods, 0, self._on_accel_activated)
+                self._accel_group = group
+                _log("shortcut Ctrl+Alt+M registered via window AccelGroup")
+                return
+            except Exception:
+                self._accel_group = None
         app = self.window.get_application()
         if app is not None:
             app.set_accels_for_action(
                 "win." + ACTION_NAME, ["<Control><Alt>m"])
+            _log("shortcut Ctrl+Alt+M registered via application accels")
+        else:
+            _log("no application object; shortcut not registered "
+                 "(preview still renders; use the panel tab)")
+
+    def _on_accel_activated(self, group, acceleratable, keyval, modifier):
+        self._on_toggle(None, None)
+        return True
 
     def _remove_accel(self):
-        app = self.window.get_application()
-        if app is not None:
-            app.set_accels_for_action("win." + ACTION_NAME, [])
+        if self._accel_group is not None:
+            try:
+                self.window.remove_accel_group(self._accel_group)
+            except Exception:
+                pass
+            self._accel_group = None
+        else:
+            app = self.window.get_application()
+            if app is not None:
+                app.set_accels_for_action("win." + ACTION_NAME, [])
 
     def _build_widget(self):
         self._widget, self._is_webkit = create_preview()
@@ -149,11 +179,10 @@ class WindowHelper(GObject.Object):
         tab = self.window.get_active_tab()
         if tab is not None:
             self._connect_tab(tab)
+            self.render_soon()
 
     def _on_tab_changed(self, *args):
         self._cancel_pending()
-        if not self._visible:
-            return
         tab = self.window.get_active_tab()
         if tab is not None and _is_markdown_tab(tab):
             self.render_soon()
@@ -175,7 +204,7 @@ class WindowHelper(GObject.Object):
     # -- rendering ---------------------------------------------------------
 
     def _on_doc_changed(self, doc, *args):
-        if not self._visible or not _is_markdown_tab(self.window.get_active_tab()):
+        if not _is_markdown_tab(self.window.get_active_tab()):
             return
         self._cancel_pending()
         delay = max(50, int(self.config.get("refresh_ms", 250)))
@@ -256,6 +285,10 @@ class WindowHelper(GObject.Object):
 
     # -- panel toggle --------------------------------------------------------
 
+    def _initial_render(self, *args):
+        self.render_soon()
+        return GLib.SOURCE_REMOVE
+
     def _on_toggle(self, _action, _param):
         self._visible = not self._visible
         _log("toggle -> %s (panel_mode=%s)" % ("show" if self._visible else "hide", self._panel_mode))
@@ -263,8 +296,6 @@ class WindowHelper(GObject.Object):
             self.render()
             return
         self._set_panel_active(self._visible)
-        if self._visible:
-            self.render()
 
     def _set_panel_active(self, active):
         panel = self._panel

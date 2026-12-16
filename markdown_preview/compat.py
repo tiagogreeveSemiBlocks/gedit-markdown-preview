@@ -99,6 +99,13 @@ if Gtk is None:
         except (ImportError, ValueError):
             continue
 
+Gdk = None
+try:
+    from gi.repository import Gdk
+except (ImportError, ValueError):
+    Gdk = None
+
+
 Tepl = None
 try:
     gi.require_version("Tepl", "6")
