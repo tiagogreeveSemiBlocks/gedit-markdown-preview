@@ -3,7 +3,7 @@
 import sys
 import traceback
 
-from .compat import GEDIT_MAJOR, GEDIT_MINOR, GTK4, GTK_SOURCE, Gedit, Gio, GLib, GObject, Gtk, Tepl  # noqa: F401
+from .compat import GEDIT_MAJOR, GEDIT_MINOR, GTK4, GTK_DEP, GTK_MISMATCH, GTK_SOURCE, Gedit, Gio, GLib, GObject, Gtk, Tepl  # noqa: F401
 from . import config
 from .preview import WEBKIT, BrowserPreview, create_preview, file_uri
 from .renderers import get_renderer, render_page
@@ -64,8 +64,9 @@ class WindowHelper(GObject.Object):
         for doc in window.get_documents():
             self._connect_doc(doc)
 
-        _log("gedit=%s.%s gtk=%s(%s) panel_mode=%s webkit=%s"
-             % (GEDIT_MAJOR, GEDIT_MINOR, 4 if GTK4 else 3, GTK_SOURCE,
+        _log("gedit=%s.%s gtk=%s(%s dep=%s%s) panel_mode=%s webkit=%s"
+             % (GEDIT_MAJOR, GEDIT_MINOR, 4 if GTK4 else 3, GTK_SOURCE, GTK_DEP,
+                " MISMATCH" if GTK_MISMATCH else "",
                 self._panel_mode or "none", WEBKIT or "unavailable"))
 
     # -- setup ------------------------------------------------------------
