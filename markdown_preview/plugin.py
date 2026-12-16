@@ -54,8 +54,8 @@ class WindowHelper(GObject.Object):
                 self._handlers.append(window.connect(signal, callback))
             except (AttributeError, TypeError):
                 pass
-        for tab in window.get_documents():
-            self._connect_tab(tab)
+        for doc in window.get_documents():
+            self._connect_doc(doc)
 
     # -- setup ------------------------------------------------------------
 
@@ -133,10 +133,8 @@ class WindowHelper(GObject.Object):
         self._connect_doc(tab.get_document())
 
     def _connect_doc(self, doc):
-        handler_ids = []
-        handler_ids.append(doc.connect("changed", self._on_doc_changed))
-        handler_ids.append(doc.connect("loaded", self._on_doc_changed))
-        doc.set_data("mdp-handler-ids", handler_ids)
+        doc.connect("changed", self._on_doc_changed)
+        doc.connect("loaded", self._on_doc_changed)
 
     # -- rendering ---------------------------------------------------------
 
