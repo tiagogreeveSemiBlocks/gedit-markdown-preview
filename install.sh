@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Install the Markdown Preview plugin for gedit.
+# Usage: ./install.sh [--system]
+set -euo pipefail
+
+REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PLUGIN_PKG="markdown_preview"
+PLUGIN_FILE="markdown-preview.plugin"
+
+fail() { echo "ERROR: $*" >&2; exit 1; }
+
+command -v python3 >/dev/null || fail "python3 is required"
+python3 -c "import gi" 2>/dev/null || fail "python3-gi (PyGObject) is required"
+python3 -c "import markdown" 2>/dev/null \
+  || echo "NOTE: python3-markdown not found; the fallback renderer will be used." \
+  && true
+
+if [[ "${1:-}" == "--system" ]]; then
+  PLUGIN_DIR="/usr/local/share/gedit/plugins"
+  [[ -w "$PLUGIN_DIR" || -w "$(dirname "$PLUGIN_DIR")" ]] \
+    || fail "no write access to $PLUGIN_DIR (try sudo)"
+else
+  if flatpak info org.gnome.gedit >/dev/null 2>&1; then
+    PLUGIN_DIR="$HOME/.var/app/org.gnome.gedit/data/gedit/plugins"
+  else
+    PLUGIN_DIR="$HOME/.local/share/gedit/plugins"
+  fi
+fi
+
+mkdir -p "$PLUGIN_DIR"
+rm -rf "$PLUGIN_DIR/$PLUGIN_PKG"
+cp -r "$REPO_DIR/$PLUGIN_PKG" "$PLUGIN_DIR/$PLUGIN_PKG"
+cp "$REPO_DIR/$PLUGIN_FILE" "$PLUGIN_DIR/$PLUGIN_FILE"
+
+echo "Installed to: $PLUGIN_DIR"
+echo
+echo "Next steps:"
+echo "  1. Restart gedit"
+echo "  2. Preferences -> Plugins -> enable 'Markdown Preview'"
+echo "  3. Open a .md file and press Ctrl+Alt+M"
