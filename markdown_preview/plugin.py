@@ -116,18 +116,25 @@ class WindowHelper(GObject.Object):
 
     # -- document tracking -------------------------------------------------
 
-    def _on_tab_added(self, _window, tab):
-        self._connect_tab(tab)
+    def _on_tab_added(self, *args):
+        tab = self.window.get_active_tab()
+        if tab is not None:
+            self._connect_tab(tab)
 
-    def _on_tab_changed(self, _window, tab):
+    def _on_tab_changed(self, *args):
         self._cancel_pending()
-        if self._visible and _is_markdown_tab(tab):
+        if not self._visible:
+            return
+        tab = self.window.get_active_tab()
+        if tab is not None and _is_markdown_tab(tab):
             self.render_soon()
 
     def _connect_tab(self, tab):
-        doc = tab.get_document()
-        tab.connect("notify::document", self._on_doc_swapped)
-        self._connect_doc(doc)
+        try:
+            tab.connect("notify::document", self._on_doc_swapped)
+        except (AttributeError, TypeError):
+            pass
+        self._connect_doc(tab.get_document())
 
     def _on_doc_swapped(self, tab, _pspec):
         self._connect_doc(tab.get_document())
