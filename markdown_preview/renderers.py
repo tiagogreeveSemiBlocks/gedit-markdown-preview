@@ -1,0 +1,223 @@
+"""Markdown renderers.
+
+A renderer is any class decorated with ``@register_renderer("name")``
+providing ``render(text) -> html``. Third parties can drop new renderers into
+``~/.config/gedit/markdown-preview/renderers/*.py``; they are imported at
+plugin start and become available through the ``renderer`` config key.
+"""
+
+import html as html_mod
+import re
+
+RENDERERS = {}
+
+
+def register_renderer(name):
+    def decorator(cls):
+        RENDERERS[name] = cls
+        return cls
+    return decorator
+
+
+def get_renderer(config):
+    name = config.get("renderer", "auto")
+    if name in ("auto", ""):
+        name = "markdown" if "markdown" in RENDERERS else "fallback"
+    cls = RENDERERS.get(name)
+    if cls is None:
+        cls = RENDERERS["fallback"]
+    return cls(config)
+
+
+PAGE_TEMPLATE = """<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Markdown Preview</title>
+<style>
+{css}
+</style>
+</head>
+<body>
+<div id="content">
+{body}
+</div>
+<script>
+(function () {{
+  var last = 0;
+  window.addEventListener('scroll', function () {{
+    var now = Date.now();
+    if (now - last < 100) return;
+    last = now;
+    var max = document.documentElement.scrollHeight - window.innerHeight;
+    var frac = max > 0 ? window.scrollY / max : 0;
+    document.title = 'mdp:' + frac.toFixed(4);
+  }});
+}})();
+</script>
+</body>
+</html>
+"""
+
+
+def render_page(body, css):
+    return PAGE_TEMPLATE.format(css=css, body=body)
+
+
+def esc(text):
+    return html_mod.escape(text, quote=False)
+
+
+@register_renderer("fallback")
+class FallbackRenderer:
+    """Dependency-free renderer covering a common Markdown subset."""
+
+    NAME = "fallback"
+
+    def __init__(self, config=None):
+        self.inline_patterns = [
+            (re.compile(r"!\[([^\]]*)\]\(([^)\s]+)\)"),
+             lambda m: '<img alt="%s" src="%s">' % (m.group(1), m.group(2))),
+            (re.compile(r"\[([^\]]+)\]\(([^)\s]+)\)"),
+             lambda m: '<a href="%s">%s</a>' % (m.group(2), m.group(1))),
+            (re.compile(r"\*\*([^*]+)\*\*"), lambda m: "<strong>%s</strong>" % m.group(1)),
+            (re.compile(r"__([^_]+)__"), lambda m: "<strong>%s</strong>" % m.group(1)),
+            (re.compile(r"\*([^*]+)\*"), lambda m: "<em>%s</em>" % m.group(1)),
+            (re.compile(r"_([^_]+)_"), lambda m: "<em>%s</em>" % m.group(1)),
+            (re.compile(r"~~([^~]+)~~"), lambda m: "<del>%s</del>" % m.group(1)),
+            (re.compile(r"`([^`]+)`"), lambda m: "<code>%s</code>" % m.group(1)),
+        ]
+
+    def _inline(self, text):
+        out = esc(text)
+        for pattern, repl in self.inline_patterns:
+            out = pattern.sub(repl, out)
+        return out
+
+    def render(self, text):
+        lines = text.split("\n")
+        out = []
+        i = 0
+        while i < len(lines):
+            line = lines[i]
+
+            fence = re.match(r"^```(\w*)\s*$", line)
+            if fence:
+                lang = fence.group(1)
+                block = []
+                i += 1
+                while i < len(lines) and not lines[i].startswith("```"):
+                    block.append(lines[i])
+                    i += 1
+                i += 1
+                cls = ' class="language-%s"' % esc(lang) if lang else ""
+                out.append("<pre><code%s>%s</code></pre>"
+                           % (cls, esc("\n".join(block))))
+                continue
+
+            heading = re.match(r"^(#{1,6})\s+(.*?)\s*#*\s*$", line)
+            if heading:
+                level = len(heading.group(1))
+                out.append("<h%d>%s</h%d>"
+                           % (level, self._inline(heading.group(2)), level))
+                i += 1
+                continue
+
+            if re.match(r"^ {0,3}([-*_])\s*(\1\s*){2,}$", line):
+                out.append("<hr>")
+                i += 1
+                continue
+
+            if line.lstrip().startswith(">"):
+                quote = []
+                while i < len(lines) and lines[i].lstrip().startswith(">"):
+                    quote.append(re.sub(r"^\s*>\s?", "", lines[i]))
+                    i += 1
+                out.append("<blockquote>%s</blockquote>" % self.render("\n".join(quote)))
+                continue
+
+            if re.match(r"^\s*[-+*]\s+", line):
+                items = []
+                while i < len(lines) and re.match(r"^\s*[-+*]\s+", lines[i]):
+                    items.append(re.sub(r"^\s*[-+*]\s+", "", lines[i]))
+                    i += 1
+                out.append("<ul>%s</ul>"
+                           % "".join("<li>%s</li>" % self._inline(it) for it in items))
+                continue
+
+            if re.match(r"^\s*\d+[.)]\s+", line):
+                items = []
+                while i < len(lines) and re.match(r"^\s*\d+[.)]\s+", lines[i]):
+                    items.append(re.sub(r"^\s*\d+[.)]\s+", "", lines[i]))
+                    i += 1
+                out.append("<ol>%s</ol>"
+                           % "".join("<li>%s</li>" % self._inline(it) for it in items))
+                continue
+
+            if "|" in line and i + 1 < len(lines) \
+                    and re.match(r"^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$", lines[i + 1]):
+                header = [c.strip() for c in line.strip().strip("|").split("|")]
+                aligns = [
+                    "center" if c.startswith(":") and c.endswith(":")
+                    else "right" if c.endswith(":")
+                    else "left"
+                    for c in (part.strip() for part in lines[i + 1].strip().strip("|").split("|"))
+                ]
+                i += 2
+                rows = []
+                while i < len(lines) and "|" in lines[i] and lines[i].strip():
+                    rows.append([c.strip() for c in lines[i].strip().strip("|").split("|")])
+                    i += 1
+
+                def _cell(tag, cell, idx):
+                    align = aligns[idx] if idx < len(aligns) else "left"
+                    style = ' style="text-align: %s"' % align if align != "left" else ""
+                    return "<%s%s>%s</%s>" % (tag, style, self._inline(cell), tag)
+
+                head = "<tr>%s</tr>" % "".join(
+                    _cell("th", c, idx) for idx, c in enumerate(header))
+                body_rows = "".join(
+                    "<tr>%s</tr>" % "".join(_cell("td", c, idx) for idx, c in enumerate(row))
+                    for row in rows)
+                out.append("<table><thead>%s</thead><tbody>%s</tbody></table>"
+                           % (head, body_rows))
+                continue
+
+            if not line.strip():
+                i += 1
+                continue
+
+            para = [line]
+            i += 1
+            while (i < len(lines) and lines[i].strip()
+                   and not re.match(r"^(#{1,6}\s|```|[-+*]\s|\d+[.)]\s|>)", lines[i].strip())):
+                para.append(lines[i])
+                i += 1
+            out.append("<p>%s</p>" % "<br>".join(self._inline(p) for p in para))
+
+        return "\n".join(out)
+
+
+try:
+    import importlib.util as _util
+
+    _HAS_MARKDOWN = _util.find_spec("markdown") is not None
+except (ImportError, ValueError):
+    _HAS_MARKDOWN = False
+
+if _HAS_MARKDOWN:
+
+    @register_renderer("markdown")
+    class MarkdownRenderer:
+        """Renderer built on the python3-markdown package."""
+
+        NAME = "markdown"
+
+        def __init__(self, config=None):
+            import markdown
+
+            extensions = list(config.get("markdown_extensions", [])) if config else []
+            self._convert = markdown.Markdown(extensions=extensions).convert
+
+        def render(self, text):
+            return self._convert(text)

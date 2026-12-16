@@ -1,0 +1,120 @@
+# Markdown Preview (gedit plugin)
+
+Live Markdown preview for gedit, written in Python. Toggle a bottom panel
+(Ctrl+Alt+M) that re-renders your document as you type.
+
+## Features
+
+- Live preview in a bottom panel (WebKit2GTK), re-rendered on every edit with
+  debouncing
+- Automatic light/dark theme matching gedit, or pick one in the config
+- Keeps your place in the preview across re-renders (scroll fraction is
+  preserved)
+- Falls back to opening the rendered page in your browser when WebKit is
+  unavailable
+- Pluggable renderers: the `python3-markdown` renderer by default, a
+  dependency-free fallback renderer when the package is missing, and user
+  renderers loaded from a config directory
+- User CSS themes: override or add themes from a config directory
+
+## Compatibility
+
+Works with gedit 3.36 - 44 (libpeas-1 with the python3 loader), on both GTK3
+and GTK4 builds. gedit 46 and newer dropped Python plugin support and cannot
+load this plugin.
+
+## Requirements
+
+- `python3` and PyGObject (`python3-gi` / `gir1.2-gtk-3.0`), already present
+  wherever gedit runs
+- Optional: `python3-markdown` for the full Markdown renderer, plus
+  `python3-pygments` for `codehilite` syntax colors. Without them the bundled
+  fallback renderer is used.
+
+## Install
+
+```sh
+./install.sh            # user install (also detects a Flatpak gedit)
+./install.sh --system   # /usr/local/share/gedit/plugins
+./uninstall.sh          # symmetric removal
+```
+
+Then restart gedit, enable *Markdown Preview* under
+**Preferences -> Plugins**, open a `.md` file and press **Ctrl+Alt+M**.
+
+## Configuration
+
+Edit `~/.config/gedit/markdown-preview/config.json` (create it if missing):
+
+```json
+{
+  "renderer": "auto",
+  "markdown_extensions": ["extra", "sane_lists", "toc", "codehilite"],
+  "theme": "auto",
+  "refresh_ms": 250,
+  "sync_scroll": true,
+  "open_mode": "panel"
+}
+```
+
+| Key | Values | Meaning |
+| --- | --- | --- |
+| `renderer` | `auto`, `markdown`, `fallback`, or any registered renderer name | Which renderer renders the document |
+| `markdown_extensions` | list of names | Extensions passed to `python3-markdown` |
+| `theme` | `auto`, `default`, `dark`, or a CSS file name | Preview stylesheet; `auto` follows gedit's dark preference |
+| `refresh_ms` | milliseconds | Debounce before re-rendering after an edit |
+| `sync_scroll` | boolean | Keep the preview scroll position across re-renders |
+| `open_mode` | `panel` | Reserved for future use; panel is the only embedded mode |
+
+## Extending
+
+### Custom renderer
+
+Drop a Python file into
+`~/.config/gedit/markdown-preview/renderers/`:
+
+```python
+from markdown_preview.renderers import register_renderer
+
+@register_renderer("myrenderer")
+class MyRenderer:
+    def __init__(self, config=None):
+        pass
+
+    def render(self, text):
+        return "<p>hello</p>"
+```
+
+Restart gedit and set `"renderer": "myrenderer"` in the config. Files in that
+directory are imported at plugin start, in alphabetical order, and any
+`register_renderer` calls take effect. `MARKDOWN_PREVIEW_CONFIG_DIR` overrides
+the config directory (useful for testing).
+
+### Custom theme
+
+Drop a `.css` file into `~/.config/gedit/markdown-preview/styles/` (e.g.
+`solarized.css`) and set `"theme": "solarized"`. Files there shadow the
+bundled themes in `markdown_preview/styles/`, so you can also override
+`default.css` or `dark.css` completely.
+
+The rendered page is a plain HTML document (`markdown_preview/renderers.py`:
+`PAGE_TEMPLATE`) with relative image URLs resolving against the document's
+directory, so themes and renderers can rely on standard CSS.
+
+## Development
+
+```sh
+python3 -m unittest discover -s tests -v   # renderer tests, no gedit needed
+```
+
+The plugin code is split so the GTK layer is thin:
+
+- `markdown_preview/renderers.py` — pure-Python rendering and the
+  `@register_renderer` extension point
+- `markdown_preview/config.py` — config file, user renderer/theme loading
+- `markdown_preview/preview.py` — WebKit panel and the browser fallback
+- `markdown_preview/plugin.py` — gedit window activatable, signals, panel
+
+## License
+
+MIT. See [LICENSE](LICENSE).
