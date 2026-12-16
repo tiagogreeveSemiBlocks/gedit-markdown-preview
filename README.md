@@ -19,16 +19,19 @@ Live Markdown preview for gedit, written in Python. Toggle a bottom panel
 
 ## Compatibility
 
-Works with gedit 3.36 through 48 and newer (the libgedit-gedit releases),
-on both GTK3 and GTK4 builds — detected at runtime. Panel registration
-adapts automatically: the new `TeplPanel` API on gedit 48+, the classic
-`GeditPanel.add_item` API on older releases, and a browser fallback if
-neither is available.
+Works with gedit 3.36 through 49, on both GTK3 and GTK4 builds — detected at
+runtime from the Gtk binding gedit itself depends on. Note the version split:
+gedit 44 was the GTK4 port, while gedit 46–49 (the libgedit line, e.g. the
+48.x packages in Debian 13 and other recent distros) are GTK3 applications
+with Python plugin support.
 
-For the embedded preview, WebKitGTK must be installed:
-`gir1.2-webkit2-4.0` or `gir1.2-webkit2-4.1` on GTK3 builds, or
-`gir1.2-webkit-6.0` on GTK4 builds (gedit 44+). Without it the preview
-opens in your browser instead.
+Panel registration adapts automatically: the `TeplPanel` API (gedit 48+,
+both its GTK3 and GTK4 flavors), the classic `GeditPanel.add_item` API on
+older releases, and a browser fallback if neither is available.
+
+For the embedded preview, the matching WebKitGTK introspection package must
+be installed: `gir1.2-webkit2-4.0`/`-4.1` on GTK3 builds, `gir1.2-webkit-6.0`
+on GTK4 builds. Without it the preview opens in your browser instead.
 
 ## Requirements
 
