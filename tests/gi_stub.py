@@ -33,13 +33,14 @@ def install():
         Label=type("Label", (), {}),
         Button=type("Button", (), {}),
         Image=type("Image", (), {}),
+        get_major_version=lambda: 4,
     )
     gedit = _simple(
         Window=object,
         Document=object,
         WindowActivatable=type("WindowActivatable", (), {}),
-        major_version=lambda: 48,
-        minor_version=lambda: 1,
+        get_major_version=lambda: 48,
+        get_minor_version=lambda: 1,
     )
 
     gi_mod = types.ModuleType("gi")

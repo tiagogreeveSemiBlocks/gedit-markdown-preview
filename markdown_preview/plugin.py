@@ -64,8 +64,8 @@ class WindowHelper(GObject.Object):
         for doc in window.get_documents():
             self._connect_doc(doc)
 
-        _log("gedit %s.%s GTK%s panel_mode=%s webkit=%s"
-             % (GEDIT_MAJOR, GEDIT_MINOR, 4 if GTK4 else 3,
+        _log("gedit=%s.%s gtk=%s(%s) panel_mode=%s webkit=%s"
+             % (GEDIT_MAJOR, GEDIT_MINOR, 4 if GTK4 else 3, GTK_SOURCE,
                 self._panel_mode or "none", WEBKIT or "unavailable"))
 
     # -- setup ------------------------------------------------------------
@@ -94,28 +94,44 @@ class WindowHelper(GObject.Object):
             self._fallback_to_browser()
             return
 
-        if Tepl is not None and hasattr(panel, "add"):
+        item = None
+        if Tepl is not None and hasattr(Tepl, "PanelItem") \
+                and hasattr(Tepl.PanelItem, "new"):
             try:
                 item = Tepl.PanelItem.new(
                     self._widget, "markdown-preview", "Markdown Preview",
                     None, 0)
-                panel.add(item)
-                self._panel_item = item
-                self._panel_mode = "tepl"
-                return
             except Exception:
-                self._panel_item = None
+                item = None
 
-        for args in (
-            (self._widget, "markdown-preview", "Markdown Preview", None),
-            (self._widget, "Markdown Preview"),
-            (self._widget,),
+        if item is not None:
+            for add, mode in (
+                (lambda: panel.add(item), "tepl"),
+                (lambda: Tepl.Panel.do_add(panel, item), "tepl-vfunc"),
+            ):
+                try:
+                    add()
+                    self._panel_item = item
+                    self._panel_mode = mode
+                    return
+                except Exception:
+                    continue
+
+        for args, mode in (
+            ((self._widget, "markdown-preview", "Markdown Preview", None), "legacy"),
+            ((self._widget, "Markdown Preview"), "legacy"),
+            ((self._widget,), "legacy"),
+            ((self._widget, "markdown-preview", "Markdown Preview", None), "legacy-vfunc"),
+            ((self._widget, "Markdown Preview"), "legacy-vfunc"),
         ):
             try:
-                panel.add_item(*args)
-                self._panel_mode = "legacy"
+                if mode == "legacy":
+                    panel.add_item(*args)
+                else:
+                    Gedit.Panel.do_add_item(panel, *args)
+                self._panel_mode = mode
                 return
-            except (AttributeError, TypeError):
+            except Exception:
                 continue
 
         self._fallback_to_browser()
@@ -252,23 +268,27 @@ class WindowHelper(GObject.Object):
         panel = self._panel
         if panel is None:
             return
-        if self._panel_mode == "tepl" and self._panel_item is not None:
+        if self._panel_mode in ("tepl", "tepl-vfunc") and self._panel_item is not None:
+            item = self._panel_item if active else None
             try:
-                panel.set_active(self._panel_item if active else None)
+                panel.set_active(item)
             except Exception:
-                pass
+                try:
+                    Tepl.Panel.do_set_active(panel, item)
+                except Exception:
+                    pass
             if active:
                 try:
                     self._widget.set_visible(True)
                 except Exception:
                     pass
             return
-        if self._panel_mode != "legacy":
+        if self._panel_mode not in ("legacy", "legacy-vfunc"):
             return
         try:
             panel.set_active(self._widget, active)
             return
-        except (AttributeError, TypeError):
+        except Exception:
             pass
         if active:
             try:
@@ -290,16 +310,22 @@ class WindowHelper(GObject.Object):
         self.window.remove_action(ACTION_NAME)
         if self._panel is None:
             return
-        if self._panel_mode == "tepl" and self._panel_item is not None:
+        if self._panel_mode in ("tepl", "tepl-vfunc") and self._panel_item is not None:
             try:
                 self._panel.remove(self._panel_item)
             except Exception:
-                pass
-        elif self._panel_mode == "legacy":
+                try:
+                    Tepl.Panel.do_remove(self._panel, self._panel_item)
+                except Exception:
+                    pass
+        elif self._panel_mode in ("legacy", "legacy-vfunc"):
             try:
                 self._panel.remove_item(self._widget)
-            except (AttributeError, TypeError):
-                pass
+            except Exception:
+                try:
+                    Gedit.Panel.do_remove_item(self._panel, self._widget)
+                except Exception:
+                    pass
 
 
 class MarkdownPreviewPlugin(GObject.Object, Gedit.WindowActivatable):
