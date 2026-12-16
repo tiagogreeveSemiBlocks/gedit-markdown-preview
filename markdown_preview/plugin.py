@@ -1,16 +1,9 @@
 """Window activatable wiring: panel, actions, debounced re-render."""
 
-import threading
-
-import gi
-
-gi.require_version("Gtk", "3.0")
-gi.require_version("Gedit", "3.0")
-from gi.repository import Gedit, Gio, GLib, GObject  # noqa: E402
-
+from .compat import Gedit, Gio, GLib, GObject, Gtk, Tepl  # noqa: F401
 from . import config
-from .preview import create_preview, file_uri  # noqa: E402
-from .renderers import get_renderer, render_page  # noqa: E402
+from .preview import BrowserPreview, create_preview, file_uri
+from .renderers import get_renderer, render_page
 
 MARKDOWN_EXTS = (".md", ".markdown", ".mdown", ".mkd")
 ACTION_NAME = "markdown-preview-toggle"
@@ -37,11 +30,12 @@ class WindowHelper(GObject.Object):
         self.config = config.load_config()
         self._load_renderers()
         self._panel = None
+        self._panel_item = None
+        self._panel_mode = None
         self._widget = None
         self._is_webkit = False
         self._visible = False
         self._pending_id = None
-        self._scroll_handler = None
 
         self._action = Gio.SimpleAction.new(ACTION_NAME, None)
         self._action.connect("activate", self._on_toggle)
@@ -51,10 +45,15 @@ class WindowHelper(GObject.Object):
         self._build_widget()
         self._install_panel()
 
-        self._handlers = [
-            window.connect("tab-added", self._on_tab_added),
-            window.connect("active-tab-changed", self._on_tab_changed),
-        ]
+        self._handlers = []
+        for signal, callback in (
+            ("tab-added", self._on_tab_added),
+            ("active-tab-changed", self._on_tab_changed),
+        ):
+            try:
+                self._handlers.append(window.connect(signal, callback))
+            except (AttributeError, TypeError):
+                pass
         for tab in window.get_documents():
             self._connect_tab(tab)
 
@@ -79,18 +78,41 @@ class WindowHelper(GObject.Object):
 
     def _install_panel(self):
         panel = self.window.get_bottom_panel()
-        if panel is None:
-            return
         self._panel = panel
-        try:
-            panel.add_item(
-                self._widget, "MarkdownPreview", "Markdown Preview",
-                None)
-        except TypeError:
+        if panel is None:
+            self._fallback_to_browser()
+            return
+
+        if Tepl is not None and hasattr(panel, "add"):
             try:
-                panel.add_item(self._widget, "Markdown Preview")
-            except TypeError:
-                panel.add_item(self._widget)
+                item = Tepl.PanelItem.new(
+                    self._widget, "markdown-preview", "Markdown Preview",
+                    None, 0)
+                panel.add(item)
+                self._panel_item = item
+                self._panel_mode = "tepl"
+                return
+            except Exception:
+                self._panel_item = None
+
+        for args in (
+            (self._widget, "markdown-preview", "Markdown Preview", None),
+            (self._widget, "Markdown Preview"),
+            (self._widget,),
+        ):
+            try:
+                panel.add_item(*args)
+                self._panel_mode = "legacy"
+                return
+            except (AttributeError, TypeError):
+                continue
+
+        self._fallback_to_browser()
+
+    def _fallback_to_browser(self):
+        self._widget = BrowserPreview()
+        self._is_webkit = False
+        self._panel_mode = "browser"
 
     # -- document tracking -------------------------------------------------
 
@@ -180,8 +202,9 @@ class WindowHelper(GObject.Object):
     def _resolve_css(self):
         theme = self.config.get("theme", "auto")
         if theme == "auto":
-            gtk_settings = self.window.get_settings()
-            if gtk_settings.get_property("gtk-application-prefer-dark-theme"):
+            settings = Gtk.Settings.get_default()
+            if settings is not None and settings.get_property(
+                    "gtk-application-prefer-dark-theme"):
                 theme = "dark"
             else:
                 theme = "default"
@@ -191,6 +214,9 @@ class WindowHelper(GObject.Object):
 
     def _on_toggle(self, _action, _param):
         self._visible = not self._visible
+        if self._panel_mode == "browser":
+            self.render()
+            return
         self._set_panel_active(self._visible)
         if self._visible:
             self.render()
@@ -198,6 +224,14 @@ class WindowHelper(GObject.Object):
     def _set_panel_active(self, active):
         panel = self._panel
         if panel is None:
+            return
+        if self._panel_mode == "tepl" and self._panel_item is not None:
+            try:
+                panel.set_active(self._panel_item if active else None)
+            except Exception:
+                pass
+            return
+        if self._panel_mode != "legacy":
             return
         try:
             panel.set_active(self._widget, active)
@@ -209,25 +243,27 @@ class WindowHelper(GObject.Object):
                 panel.activate_item(self._widget)
             except TypeError:
                 panel.activate_item(self._widget, True)
-        else:
-            try:
-                panel.set_visible(False)
-            except (AttributeError, TypeError):
-                pass
 
     # -- teardown ------------------------------------------------------------
 
     def deactivate(self):
         self._cancel_pending()
-        if self._scroll_handler is not None:
-            self._scroll_handler.disconnect()
-            self._scroll_handler = None
         for handler in self._handlers:
-            self.window.disconnect(handler)
+            try:
+                self.window.disconnect(handler)
+            except Exception:
+                pass
         self._handlers = []
         self._remove_accel()
         self.window.remove_action(ACTION_NAME)
-        if self._panel is not None:
+        if self._panel is None:
+            return
+        if self._panel_mode == "tepl" and self._panel_item is not None:
+            try:
+                self._panel.remove(self._panel_item)
+            except Exception:
+                pass
+        elif self._panel_mode == "legacy":
             try:
                 self._panel.remove_item(self._widget)
             except (AttributeError, TypeError):
