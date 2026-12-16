@@ -1,12 +1,19 @@
 """Window activatable wiring: panel, actions, debounced re-render."""
 
-from .compat import Gedit, Gio, GLib, GObject, Gtk, Tepl  # noqa: F401
+import sys
+import traceback
+
+from .compat import GEDIT_MAJOR, GEDIT_MINOR, GTK4, Gedit, Gio, GLib, GObject, Gtk, Tepl  # noqa: F401
 from . import config
-from .preview import BrowserPreview, create_preview, file_uri
+from .preview import WEBKIT, BrowserPreview, create_preview, file_uri
 from .renderers import get_renderer, render_page
 
 MARKDOWN_EXTS = (".md", ".markdown", ".mdown", ".mkd")
 ACTION_NAME = "markdown-preview-toggle"
+
+
+def _log(message):
+    sys.stderr.write("markdown-preview: %s\n" % message)
 
 
 def _is_markdown_tab(tab):
@@ -56,6 +63,10 @@ class WindowHelper(GObject.Object):
                 pass
         for doc in window.get_documents():
             self._connect_doc(doc)
+
+        _log("gedit %s.%s GTK%s panel_mode=%s webkit=%s"
+             % (GEDIT_MAJOR, GEDIT_MINOR, 4 if GTK4 else 3,
+                self._panel_mode or "none", WEBKIT or "unavailable"))
 
     # -- setup ------------------------------------------------------------
 
@@ -170,8 +181,18 @@ class WindowHelper(GObject.Object):
 
     def render(self):
         tab = self.window.get_active_tab()
-        if not _is_markdown_tab(tab):
+        if tab is None:
             return
+        if not _is_markdown_tab(tab):
+            _log("active document is not Markdown; not rendering")
+            return
+        try:
+            self._render_tab(tab)
+        except Exception:
+            _log("render failed:")
+            traceback.print_exc(file=sys.stderr)
+
+    def _render_tab(self, tab):
         doc = tab.get_document()
         start, end = doc.get_bounds()
         try:
@@ -219,6 +240,7 @@ class WindowHelper(GObject.Object):
 
     def _on_toggle(self, _action, _param):
         self._visible = not self._visible
+        _log("toggle -> %s (panel_mode=%s)" % ("show" if self._visible else "hide", self._panel_mode))
         if self._panel_mode == "browser":
             self.render()
             return
@@ -235,6 +257,11 @@ class WindowHelper(GObject.Object):
                 panel.set_active(self._panel_item if active else None)
             except Exception:
                 pass
+            if active:
+                try:
+                    self._widget.set_visible(True)
+                except Exception:
+                    pass
             return
         if self._panel_mode != "legacy":
             return

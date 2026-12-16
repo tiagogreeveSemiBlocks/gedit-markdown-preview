@@ -11,12 +11,12 @@ gi.require_version("Gedit", "3.0")
 from gi.repository import Gedit  # noqa: E402
 
 try:
-    gedit_major = Gedit.major_version()
-    gedit_minor = Gedit.minor_version()
+    GEDIT_MAJOR = Gedit.major_version()
+    GEDIT_MINOR = Gedit.minor_version()
 except AttributeError:
-    gedit_major, gedit_minor = 3, 40
+    GEDIT_MAJOR, GEDIT_MINOR = 3, 40
 
-GTK4 = gedit_major > 3 or (gedit_major == 3 and gedit_minor >= 44)
+GTK4 = GEDIT_MAJOR > 3 or (GEDIT_MAJOR == 3 and GEDIT_MINOR >= 44)
 
 if GTK4:
     gi.require_version("Gtk", "4.0")

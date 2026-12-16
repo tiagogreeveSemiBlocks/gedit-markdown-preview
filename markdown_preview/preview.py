@@ -49,6 +49,7 @@ if WEBKIT is not None:
             except Exception:
                 pass
             box_pack(self, self.view, expand=True)
+            self.set_size_request(-1, 150)
             show_all(self)
 
         def show_html(self, body_html, base_uri):
@@ -94,6 +95,7 @@ class BrowserPreview(Gtk.Box):
         self._button.connect("clicked", self._on_clicked)
         box_pack(self, label)
         box_pack(self, self._button)
+        self.set_size_request(-1, 80)
         show_all(self)
 
     def _on_clicked(self, _button):
