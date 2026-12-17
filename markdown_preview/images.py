@@ -61,7 +61,9 @@ def _resolve(src, base_dir):
     if src.startswith("/"):
         return None
     current = base_dir
+    searched = []
     for _ in range(MAX_PARENT_DIRS + 1):
+        searched.append(current)
         try:
             candidate = (current / src).resolve()
         except Exception:
@@ -71,6 +73,8 @@ def _resolve(src, base_dir):
         if current.parent == current:
             break
         current = current.parent
+    _log("image not found, left as-is: %s\n  searched:%s"
+         % (src, "".join("\n    %s" % d for d in searched)))
     return None
 
 
@@ -86,8 +90,6 @@ def inline_images(html, base_dir, allow_file_access=True):
             return match.group(0)
         candidate = _resolve(src, base_dir)
         if candidate is None:
-            _log("image not found, left as-is: %s (searched next to %s and "
-                 "its %d parent directories)" % (src, base_dir, MAX_PARENT_DIRS))
             return match.group(0)
         uri = data_uri(candidate)
         if uri is None:
