@@ -3,7 +3,6 @@
 import subprocess
 import tempfile
 from pathlib import Path
-from urllib.parse import quote
 from urllib.request import pathname2url
 
 import gi
@@ -33,7 +32,7 @@ else:
 
 
 def file_uri(path):
-    return "file://" + quote(pathname2url(str(path)))
+    return "file://" + pathname2url(str(path))
 
 
 if WEBKIT is not None:
@@ -44,13 +43,25 @@ if WEBKIT is not None:
         def __init__(self):
             super().__init__(orientation=Gtk.Orientation.VERTICAL)
             self.view = WebKit2.WebView()
-            try:
-                self.view.get_settings().set_enable_javascript(True)
-            except Exception:
-                pass
+            self._configure_settings()
             box_pack(self, self.view, expand=True)
             self.set_size_request(-1, 150)
             show_all(self)
+
+        def _configure_settings(self):
+            try:
+                settings = self.view.get_settings()
+            except Exception:
+                return
+            for setter, value in (
+                ("set_enable_javascript", True),
+                ("set_enable_file_access_from_file_urls", True),
+                ("set_enable_universal_access_from_file_urls", True),
+            ):
+                try:
+                    getattr(settings, setter)(value)
+                except Exception:
+                    pass
 
         def show_html(self, body_html, base_uri):
             self.view.load_html(body_html, base_uri)
