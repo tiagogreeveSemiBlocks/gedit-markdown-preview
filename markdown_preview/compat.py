@@ -113,6 +113,13 @@ try:
 except (ImportError, ValueError):
     Tepl = None
 
+PeasGtk = None
+try:
+    gi.require_version("PeasGtk", "1.0")
+    from gi.repository import PeasGtk
+except (ImportError, ValueError):
+    PeasGtk = None
+
 
 def box_pack(box, child, expand=False, fill=True, padding=0):
     if GTK4:

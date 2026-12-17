@@ -57,16 +57,17 @@ Then restart gedit, enable *Markdown Preview* under
 
 ## Preferences
 
-Open the plugin's preferences dialog from inside gedit: click the gear button
-at the top of the preview, or press **Ctrl+Alt+P**. It covers the common
-settings (`panel_side`, `allow_file_access`, `clear_on_non_markdown`,
-`sync_scroll`, `theme`, `refresh_ms`) and writes them to the config file;
-panel changes take effect after restarting gedit.
+The plugin uses gedit's native plugin preferences: open **hamburger menu ->
+Preferences -> Plugins**, select *Markdown Preview* and click the
+**Preferences** button. A gear button in the preview and **Ctrl+Alt+P** open
+the same settings. Changes apply immediately to open previews — including the
+panel side, which moves without a restart — and are saved to the config file.
 
 ## Configuration
 
 Edit `~/.config/gedit/markdown-preview/config.json`. The installer creates it
-with the defaults if it does not exist; the plugin also creates it on first
+with the defaults if it does not exist and adds any missing keys to an
+existing one (keeping your values); the plugin also creates it on first
 start:
 
 ```json
@@ -90,7 +91,7 @@ start:
 | `refresh_ms` | milliseconds | Debounce before re-rendering after an edit |
 | `sync_scroll` | boolean | Keep the preview scroll position across re-renders |
 | `open_mode` | `panel` | Reserved for future use; panel is the only embedded mode |
-| `panel_side` | `bottom` or `side` | Which panel hosts the preview (restart gedit after changing) |
+| `panel_side` | `bottom` or `side` | Which panel hosts the preview (applies immediately) |
 | `allow_file_access` | boolean | Let the preview load local files (relative images, etc.). Set to `false` to forbid the preview from reading any file from disk; relative images then appear broken |
 | `clear_on_non_markdown` | boolean | Empty the preview when you switch to a non-Markdown tab (default `true`) |
 

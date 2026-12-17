@@ -17,6 +17,7 @@ except ImportError:
     from gi_stub import install
     install()
 
+from markdown_preview import config  # noqa: E402
 from markdown_preview.plugin import WindowHelper  # noqa: E402
 
 
@@ -429,6 +430,39 @@ class PluginLifecycleTest(unittest.TestCase):
             self.assertIn("data:image/svg+xml;base64,", html)
             self.assertNotIn('src="diagrams/fd.svg"', html)
             helper.deactivate()
+
+    def test_config_change_propagates_to_helper(self):
+        doc = FakeDocument()
+        window = FakeWindow([doc], FakeTeplPanel())
+        helper = WindowHelper(window)
+
+        config.notify_config_changed(dict(helper.config,
+                                          allow_file_access=False))
+        self.assertIs(helper.config["allow_file_access"], False)
+        helper.deactivate()
+
+    def test_panel_side_change_moves_the_panel(self):
+        doc = FakeDocument()
+        bottom = FakeTeplPanel()
+        side = FakeTeplPanel()
+        window = FakeWindow([doc], bottom, side_panel=side)
+        helper = WindowHelper(window, {"panel_side": "bottom"})
+        self.assertIs(helper._panel, bottom)
+        self.assertEqual(len(bottom.items), 1)
+
+        config.notify_config_changed({"panel_side": "side"})
+
+        self.assertIs(helper._panel, side)
+        self.assertEqual(helper._panel_side, "side")
+        self.assertEqual(len(side.items), 1)
+        self.assertEqual(bottom.items, [])
+        helper.deactivate()
+
+    def test_native_configure_widget(self):
+        from markdown_preview.plugin import MarkdownPreviewPlugin
+        plugin = MarkdownPreviewPlugin()
+        widget = plugin.do_create_configure_widget()
+        self.assertIsNotNone(widget)
 
 
 if __name__ == "__main__":

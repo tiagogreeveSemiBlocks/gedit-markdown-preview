@@ -3,7 +3,7 @@
 import sys
 import traceback
 
-from .compat import GEDIT_MAJOR, GEDIT_MINOR, GTK4, GTK_DEP, GTK_MISMATCH, GTK_SOURCE, Gdk, Gedit, Gio, GLib, GObject, Gtk, Tepl  # noqa: F401
+from .compat import GEDIT_MAJOR, GEDIT_MINOR, GTK4, GTK_DEP, GTK_MISMATCH, GTK_SOURCE, Gdk, Gedit, Gio, GLib, GObject, Gtk, PeasGtk, Tepl  # noqa: F401
 from . import config
 from .images import inline_images
 from .preferences import show_preferences
@@ -94,6 +94,7 @@ class WindowHelper(GObject.Object):
 
         self._build_widget()
         self._install_panel()
+        config.on_config_change(self._on_config_changed)
 
         self._handlers = []
         for signal, callback in (
@@ -175,6 +176,13 @@ class WindowHelper(GObject.Object):
             self.config, on_preferences=self._on_preferences)
 
     def _on_preferences(self, *args):
+        app = self.window.get_application()
+        if app is not None:
+            try:
+                app.activate_action("preferences", None)
+                return
+            except Exception:
+                pass
         try:
             show_preferences(self.window)
         except Exception:
@@ -332,6 +340,7 @@ class WindowHelper(GObject.Object):
         tab = self.window.get_active_tab()
         if tab is None:
             return
+        self.config = config.load_config()
         if not _is_markdown_tab(tab):
             _log("active document is not Markdown; not rendering")
             return
@@ -376,7 +385,6 @@ class WindowHelper(GObject.Object):
             page = inline_images(
                 page, doc_dir,
                 allow_file_access=self.config.get("allow_file_access", True))
-
         fraction = None
         if self._is_webkit and self.config.get("sync_scroll", True):
             fraction = self._widget.scroll_fraction()
@@ -481,23 +489,7 @@ class WindowHelper(GObject.Object):
 
     # -- teardown ------------------------------------------------------------
 
-    def deactivate(self):
-        self._cancel_pending()
-        cleanup = getattr(self._widget, "cleanup", None)
-        if cleanup is not None:
-            try:
-                cleanup()
-            except Exception:
-                pass
-        for handler in self._handlers:
-            try:
-                self.window.disconnect(handler)
-            except Exception:
-                pass
-        self._handlers = []
-        self._remove_accel()
-        self.window.remove_action(ACTION_NAME)
-        self.window.remove_action(PREFS_ACTION_NAME)
+    def _remove_panel_item(self):
         if self._panel is None:
             return
         if self._panel_mode in ("tepl", "tepl-vfunc") and self._panel_item is not None:
@@ -517,8 +509,55 @@ class WindowHelper(GObject.Object):
                 except Exception:
                     pass
 
+    def _reinstall_panel(self):
+        """Move the preview to the panel the current panel_side asks for."""
+        self._remove_panel_item()
+        self._panel_item = None
+        self._panel_mode = None
+        self._panel_side = None
+        self._panel = None
+        self._install_panel()
+        _log("panel moved to %s (panel_mode=%s)"
+             % (self._panel_side, self._panel_mode))
+        self.render()
 
-class MarkdownPreviewPlugin(GObject.Object, Gedit.WindowActivatable):
+    def _on_config_changed(self, cfg):
+        old_side = self.config.get("panel_side", "bottom")
+        self.config = dict(cfg)
+        if self.config.get("panel_side", "bottom") != old_side:
+            try:
+                self._reinstall_panel()
+            except Exception:
+                _log("moving the panel failed; restart gedit to apply")
+                traceback.print_exc(file=sys.stderr)
+
+    def deactivate(self):
+        self._cancel_pending()
+        config.forget_config_change(self._on_config_changed)
+        cleanup = getattr(self._widget, "cleanup", None)
+        if cleanup is not None:
+            try:
+                cleanup()
+            except Exception:
+                pass
+        for handler in self._handlers:
+            try:
+                self.window.disconnect(handler)
+            except Exception:
+                pass
+        self._handlers = []
+        self._remove_accel()
+        self.window.remove_action(ACTION_NAME)
+        self.window.remove_action(PREFS_ACTION_NAME)
+        self._remove_panel_item()
+
+
+_PLUGIN_BASES = (GObject.Object, Gedit.WindowActivatable)
+if PeasGtk is not None:
+    _PLUGIN_BASES = _PLUGIN_BASES + (PeasGtk.Configurable,)
+
+
+class MarkdownPreviewPlugin(*_PLUGIN_BASES):
     __gtype_name__ = "MarkdownPreviewPlugin"
 
     window = GObject.Property(type=Gedit.Window)
@@ -537,3 +576,7 @@ class MarkdownPreviewPlugin(GObject.Object, Gedit.WindowActivatable):
 
     def do_update_state(self):
         pass
+
+    def do_create_configure_widget(self):
+        from .preferences import build_configure_widget
+        return build_configure_widget()
