@@ -8,6 +8,7 @@ enabled; remote and already-inline sources are left untouched.
 """
 
 import base64
+import difflib
 import re
 import sys
 from urllib.parse import unquote, urlparse
@@ -73,9 +74,34 @@ def _resolve(src, base_dir):
         if current.parent == current:
             break
         current = current.parent
-    _log("image not found, left as-is: %s\n  searched:%s"
-         % (src, "".join("\n    %s" % d for d in searched)))
+    message = ("image not found, left as-is: %s\n  searched:%s"
+               % (src, "".join("\n    %s" % d for d in searched)))
+    guesses = _close_matches(src, searched)
+    if guesses:
+        message += "\n  did you mean: %s" % ", ".join(guesses)
+    _log(message)
     return None
+
+
+def _close_matches(src, searched):
+    from pathlib import PurePosixPath
+    parts = PurePosixPath(src.replace("\\", "/")).parts
+    if not parts:
+        return []
+    name = parts[-1]
+    parent = PurePosixPath(*parts[:-1]) if len(parts) > 1 else None
+    for directory in searched:
+        target = directory / parent if parent else directory
+        try:
+            if not target.is_dir():
+                continue
+            names = [p.name for p in target.iterdir() if p.is_file()]
+        except Exception:
+            continue
+        matches = difflib.get_close_matches(name, names, n=3, cutoff=0.6)
+        if matches:
+            return ["%s/%s" % (parent, m) if parent else m for m in matches]
+    return []
 
 
 def inline_images(html, base_dir, allow_file_access=True):

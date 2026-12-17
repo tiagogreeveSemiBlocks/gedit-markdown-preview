@@ -79,3 +79,20 @@ class InlineImagesTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ImageSuggestionsTest(unittest.TestCase):
+    def test_missing_image_logs_close_match(self):
+        import io
+        import contextlib
+        base = Path(self._tmp.name) / "docs"
+        base.mkdir()
+        (base / "diagrams").mkdir()
+        (base / "diagrams" / "fd-multimode-lock.drawio.svg").write_bytes(b"x")
+        html = '<img src="diagrams/fd_multimode_locking.drawio.svg">'
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            result = inline_images(html, base)
+        self.assertEqual(result, html)
+        self.assertIn("did you mean: diagrams/fd-multimode-lock.drawio.svg",
+                      err.getvalue())
