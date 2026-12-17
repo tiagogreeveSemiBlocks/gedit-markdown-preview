@@ -10,6 +10,7 @@ from .renderers import get_renderer, render_page
 
 MARKDOWN_EXTS = (".md", ".markdown", ".mdown", ".mkd")
 ACTION_NAME = "markdown-preview-toggle"
+PANEL_ITEM_NAME = "markdown-preview"
 
 
 def _log(message):
@@ -75,6 +76,8 @@ class WindowHelper(GObject.Object):
         self._visible = False
         self._pending_id = None
         self._accel_group = None
+        self._connected_docs = set()
+        self._connected_tabs = set()
 
         self._action = Gio.SimpleAction.new(ACTION_NAME, None)
         self._action.connect("activate", self._on_toggle)
@@ -162,7 +165,7 @@ class WindowHelper(GObject.Object):
                 and hasattr(Tepl.PanelItem, "new"):
             try:
                 item = Tepl.PanelItem.new(
-                    self._widget, "markdown-preview", "Markdown Preview",
+                    self._widget, PANEL_ITEM_NAME, "Markdown Preview",
                     None, 0)
             except Exception:
                 item = None
@@ -181,7 +184,7 @@ class WindowHelper(GObject.Object):
                     continue
 
         for args, mode in (
-            ((self._widget, "markdown-preview", "Markdown Preview", None), "legacy"),
+            ((self._widget, PANEL_ITEM_NAME, "Markdown Preview", None), "legacy"),
             ((self._widget, "Markdown Preview"), "legacy"),
             ((self._widget,), "legacy"),
             ((self._widget, "markdown-preview", "Markdown Preview", None), "legacy-vfunc"),
@@ -215,10 +218,16 @@ class WindowHelper(GObject.Object):
     def _on_tab_changed(self, *args):
         self._cancel_pending()
         tab = self.window.get_active_tab()
-        if tab is not None and _is_markdown_tab(tab):
+        if tab is None:
+            return
+        self._connect_tab(tab)
+        if _is_markdown_tab(tab):
             self.render_soon()
 
     def _connect_tab(self, tab):
+        if tab is None or tab in self._connected_tabs:
+            return
+        self._connected_tabs.add(tab)
         try:
             tab.connect("notify::document", self._on_doc_swapped)
         except (AttributeError, TypeError):
@@ -229,8 +238,14 @@ class WindowHelper(GObject.Object):
         self._connect_doc(tab.get_document())
 
     def _connect_doc(self, doc):
-        doc.connect("changed", self._on_doc_changed)
-        doc.connect("loaded", self._on_doc_changed)
+        if doc is None or doc in self._connected_docs:
+            return
+        self._connected_docs.add(doc)
+        try:
+            doc.connect("changed", self._on_doc_changed)
+            doc.connect("loaded", self._on_doc_changed)
+        except (AttributeError, TypeError):
+            self._connected_docs.discard(doc)
 
     # -- rendering ---------------------------------------------------------
 
@@ -320,48 +335,86 @@ class WindowHelper(GObject.Object):
     # -- panel toggle --------------------------------------------------------
 
     def _initial_render(self, *args):
+        self._connect_tab(self.window.get_active_tab())
         self.render_soon()
         return GLib.SOURCE_REMOVE
 
     def _on_toggle(self, _action, _param):
-        self._visible = not self._visible
-        _log("toggle -> %s (panel_mode=%s)" % ("show" if self._visible else "hide", self._panel_mode))
+        self.render()
         if self._panel_mode == "browser":
-            self.render()
             return
-        self._set_panel_active(self._visible)
+        if self._preview_front():
+            _log("toggle -> hide (panel_mode=%s)" % self._panel_mode)
+            self._hide_panel()
+        else:
+            _log("toggle -> show (panel_mode=%s)" % self._panel_mode)
+            self._show_panel()
 
-    def _set_panel_active(self, active):
+    def _preview_front(self):
+        panel = self._panel
+        if panel is None:
+            return False
+        try:
+            if not panel.get_visible():
+                return False
+        except Exception:
+            return self._visible
+        if self._panel_item is not None:
+            try:
+                return panel.get_property("active-item-name") == PANEL_ITEM_NAME
+            except Exception:
+                pass
+        return self._visible
+
+    def _show_panel(self):
+        panel = self._panel
+        if panel is None:
+            return
+        try:
+            panel.set_visible(True)
+        except Exception:
+            pass
+        self._set_panel_active()
+        self._visible = True
+
+    def _hide_panel(self):
+        panel = self._panel
+        if panel is None:
+            return
+        try:
+            panel.set_visible(False)
+        except Exception:
+            pass
+        self._visible = False
+
+    def _set_panel_active(self):
         panel = self._panel
         if panel is None:
             return
         if self._panel_mode in ("tepl", "tepl-vfunc") and self._panel_item is not None:
-            item = self._panel_item if active else None
             try:
-                panel.set_active(item)
+                panel.set_active(self._panel_item)
             except Exception:
                 try:
-                    Tepl.Panel.do_set_active(panel, item)
+                    Tepl.Panel.do_set_active(panel, self._panel_item)
                 except Exception:
                     pass
-            if active:
-                try:
-                    self._widget.set_visible(True)
-                except Exception:
-                    pass
+            try:
+                self._widget.set_visible(True)
+            except Exception:
+                pass
             return
         if self._panel_mode not in ("legacy", "legacy-vfunc"):
             return
         try:
-            panel.set_active(self._widget, active)
+            panel.set_active(self._widget, True)
             return
         except Exception:
             pass
-        if active:
-            try:
-                panel.activate_item(self._widget)
-            except TypeError:
-                panel.activate_item(self._widget, True)
+        try:
+            panel.activate_item(self._widget)
+        except TypeError:
+            panel.activate_item(self._widget, True)
 
     # -- teardown ------------------------------------------------------------
 

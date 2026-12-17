@@ -89,6 +89,9 @@ class FakeTeplStyleDocument(FakeSignalEmitter):
     def get_text(self, start, end, include_hidden=True):
         return self._text
 
+    def set_text(self, text):
+        self._text = text
+
 
 class FakeLanguage:
     def __init__(self, lang_id):
@@ -122,15 +125,29 @@ class FakeTeplPanel(FakeSignalEmitter):
         super().__init__()
         self.items = []
         self.active = "unset"
+        self._visible = True
+        self.active_item_name = None
 
     def add(self, item):
         self.items.append(item)
 
     def set_active(self, item):
         self.active = item
+        self.active_item_name = item.name if item is not None else None
 
     def remove(self, item):
         self.items.remove(item)
+
+    def get_visible(self):
+        return self._visible
+
+    def set_visible(self, visible):
+        self._visible = visible
+
+    def get_property(self, name):
+        if name == "active-item-name":
+            return self.active_item_name
+        raise TypeError("Unknown property %s" % name)
 
 
 class FakeLegacyPanel(FakeSignalEmitter):
@@ -140,6 +157,7 @@ class FakeLegacyPanel(FakeSignalEmitter):
         super().__init__()
         self.items = []
         self.active = "unset"
+        self._visible = True
 
     def add_item(self, widget, *args):
         self.items.append(widget)
@@ -149,6 +167,12 @@ class FakeLegacyPanel(FakeSignalEmitter):
 
     def remove_item(self, widget):
         self.items.remove(widget)
+
+    def get_visible(self):
+        return self._visible
+
+    def set_visible(self, visible):
+        self._visible = visible
 
 
 class FakeDumbPanel(FakeSignalEmitter):
@@ -173,6 +197,9 @@ class FakeWindow(FakeSignalEmitter):
         return self._tabs[0] if self._tabs else None
 
     def get_active_document(self):
+        tab = self.get_active_tab()
+        if tab is not None:
+            return tab.get_document()
         return self._documents[0] if self._documents else None
 
     def add_action(self, action):
@@ -186,6 +213,18 @@ class FakeWindow(FakeSignalEmitter):
 
     def trigger_toggle(self):
         self.actions["markdown-preview-toggle"].emit("activate", None)
+
+
+class FakeStartupWindow(FakeWindow):
+    """gedit 48 at startup: the file's tab opens after plugin activation and
+    only the argument-less active-tab-changed signal is emitted."""
+
+    def __init__(self, panel):
+        super().__init__([], panel)
+
+    def open_tab(self, document):
+        self._tabs = [FakeTab(document)]
+        self.emit("active-tab-changed")
 
 
 class PluginLifecycleTest(unittest.TestCase):
@@ -207,10 +246,16 @@ class PluginLifecycleTest(unittest.TestCase):
         window.trigger_toggle()
         self.assertTrue(helper._visible)
         self.assertIs(panel.active, panel.items[0])
+        self.assertEqual(panel.active_item_name, "markdown-preview")
+        self.assertTrue(panel.get_visible())
 
         window.trigger_toggle()
         self.assertFalse(helper._visible)
-        self.assertIsNone(panel.active)
+        self.assertFalse(panel.get_visible())
+
+        window.trigger_toggle()
+        self.assertTrue(helper._visible)
+        self.assertTrue(panel.get_visible())
 
         helper.deactivate()
         self.assertEqual(panel.items, [])
@@ -225,6 +270,24 @@ class PluginLifecycleTest(unittest.TestCase):
         doc.emit("changed", None)
 
         self.assertIn("<h1>Auto heading</h1>",
+                      widget._path.read_text(encoding="utf-8"))
+        helper.deactivate()
+
+    def test_startup_tab_renders_on_edit_without_tab_added(self):
+        doc = FakeTeplStyleDocument("# Startup doc\n")
+        panel = FakeTeplPanel()
+        window = FakeStartupWindow(panel)
+        helper = WindowHelper(window)
+
+        window.open_tab(doc)
+        widget = panel.items[0].widget
+        self.assertIn("<h1>Startup doc</h1>",
+                      widget._path.read_text(encoding="utf-8"))
+
+        doc.set_text("# Edited after startup\n")
+        doc.emit("changed")
+
+        self.assertIn("<h1>Edited after startup</h1>",
                       widget._path.read_text(encoding="utf-8"))
         helper.deactivate()
 
