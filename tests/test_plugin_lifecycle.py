@@ -17,6 +17,13 @@ except ImportError:
 from markdown_preview.plugin import WindowHelper  # noqa: E402
 
 
+def rendered_html(widget):
+    """The HTML the widget last displayed, whichever preview backend ran."""
+    if hasattr(widget, "view"):
+        return widget.view.last_load[0]
+    return widget._path.read_text(encoding="utf-8")
+
+
 class FakeSignalEmitter:
     def __init__(self):
         self._handlers = {}
@@ -270,7 +277,7 @@ class PluginLifecycleTest(unittest.TestCase):
         doc.emit("changed", None)
 
         self.assertIn("<h1>Auto heading</h1>",
-                      widget._path.read_text(encoding="utf-8"))
+                      rendered_html(widget))
         helper.deactivate()
 
     def test_startup_tab_renders_on_edit_without_tab_added(self):
@@ -282,13 +289,13 @@ class PluginLifecycleTest(unittest.TestCase):
         window.open_tab(doc)
         widget = panel.items[0].widget
         self.assertIn("<h1>Startup doc</h1>",
-                      widget._path.read_text(encoding="utf-8"))
+                      rendered_html(widget))
 
         doc.set_text("# Edited after startup\n")
         doc.emit("changed")
 
         self.assertIn("<h1>Edited after startup</h1>",
-                      widget._path.read_text(encoding="utf-8"))
+                      rendered_html(widget))
         helper.deactivate()
 
     def test_initial_render_on_activate(self):
@@ -298,7 +305,7 @@ class PluginLifecycleTest(unittest.TestCase):
 
         widget = window._panel.items[0].widget
         self.assertIn("<h1>First</h1>",
-                      widget._path.read_text(encoding="utf-8"))
+                      rendered_html(widget))
         helper.deactivate()
 
     def test_legacy_panel_fallback(self):
@@ -333,7 +340,7 @@ class PluginLifecycleTest(unittest.TestCase):
 
         widget = window._panel.items[0].widget
         self.assertIn("<h1>Via get_file</h1>",
-                      widget._path.read_text(encoding="utf-8"))
+                      rendered_html(widget))
         helper.deactivate()
 
     def test_toggle_action_registered(self):

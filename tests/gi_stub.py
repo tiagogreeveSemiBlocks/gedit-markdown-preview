@@ -79,6 +79,48 @@ class _FakeSimpleAction(_FakeWidget):
         return action
 
 
+class _FakeWebKitSettings:
+    def __init__(self):
+        self.applied = {}
+
+    def __getattr__(self, name):
+        if name.startswith("set_"):
+            def _setter(value):
+                self.applied[name] = value
+            return _setter
+        raise AttributeError(name)
+
+
+class _FakeWebKitView(_FakeWidget):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.settings = _FakeWebKitSettings()
+        self.last_load = None
+
+    def get_settings(self):
+        return self.settings
+
+    def load_html(self, content, base_uri):
+        self.last_load = (content, base_uri)
+
+    def get_title(self):
+        return None
+
+    def run_javascript(self, *args):
+        pass
+
+
+def add_webkit():
+    """Register WebKit/WebKit2 fakes into the already-installed gi stub."""
+    repository = sys.modules.get("gi.repository")
+    if repository is None:
+        return
+    for name in ("WebKit2", "WebKit"):
+        webkit = types.ModuleType("gi.repository." + name)
+        webkit.WebView = _FakeWebKitView
+        setattr(repository, name, webkit)
+
+
 def install():
     if "gi" in sys.modules:
         return
