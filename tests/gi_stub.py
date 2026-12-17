@@ -103,6 +103,9 @@ class _FakeWebKitView(_FakeWidget):
     def load_html(self, content, base_uri):
         self.last_load = (content, base_uri)
 
+    def load_uri(self, uri):
+        self.last_load = (None, uri)
+
     def get_title(self):
         return None
 

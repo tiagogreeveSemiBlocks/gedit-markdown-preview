@@ -1,7 +1,9 @@
 """Tests for the WebKit preview widget (file access for local images)."""
 
 import importlib
+import tempfile
 import unittest
+from pathlib import Path
 
 try:
     import gi  # noqa: F401
@@ -44,6 +46,30 @@ class WebKitPreviewTest(unittest.TestCase):
         content, base_uri = preview.view.last_load
         self.assertIn("<p>hi</p>", content)
         self.assertEqual(base_uri, "file:///tmp/doc-dir")
+
+    def test_show_html_loads_page_file_for_local_base(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            preview, _ = preview_mod.create_preview()
+            preview.show_html("<p>local</p>", preview_mod.file_uri(tmp))
+            content, target = preview.view.last_load
+            self.assertIsNone(content)
+            expected = Path(tmp) / preview_mod.PAGE_FILE_NAME
+            self.assertEqual(target, preview_mod.file_uri(expected))
+            self.assertIn("<p>local</p>",
+                          expected.read_text(encoding="utf-8"))
+            preview.cleanup()
+            self.assertFalse(expected.exists())
+
+    def test_load_html_fallback_when_file_access_disabled(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            preview, _ = preview_mod.create_preview(
+                {"allow_file_access": False})
+            preview.show_html("<p>safe</p>", preview_mod.file_uri(tmp))
+            content, target = preview.view.last_load
+            self.assertEqual(content, "<p>safe</p>")
+            self.assertEqual(target, preview_mod.file_uri(tmp))
+            self.assertFalse(
+                (Path(tmp) / preview_mod.PAGE_FILE_NAME).exists())
 
     def test_file_uri_quotes_spaces_once(self):
         self.assertEqual(preview_mod.file_uri("/tmp/my dir"),

@@ -15,6 +15,7 @@ DEFAULTS = {
     "open_mode": "panel",
     "panel_side": "bottom",
     "allow_file_access": True,
+    "clear_on_non_markdown": True,
 }
 
 
