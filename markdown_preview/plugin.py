@@ -63,14 +63,16 @@ def _is_markdown_tab(tab):
 
 
 class WindowHelper(GObject.Object):
-    def __init__(self, window):
+    def __init__(self, window, config_override=None):
         super().__init__()
         self.window = window
-        self.config = config.load_config()
+        self.config = (config_override if config_override is not None
+                       else config.load_config())
         self._load_renderers()
         self._panel = None
         self._panel_item = None
         self._panel_mode = None
+        self._panel_side = None
         self._widget = None
         self._is_webkit = False
         self._visible = False
@@ -99,11 +101,13 @@ class WindowHelper(GObject.Object):
         for doc in window.get_documents():
             self._connect_doc(doc)
 
-        _log("gedit=%s.%s gtk=%s(%s dep=%s%s) tepl=%s panel_mode=%s webkit=%s"
+        _log("gedit=%s.%s gtk=%s(%s dep=%s%s) tepl=%s panel=%s panel_mode=%s "
+             "webkit=%s"
              % (GEDIT_MAJOR, GEDIT_MINOR, 4 if GTK4 else 3, GTK_SOURCE, GTK_DEP,
                 " MISMATCH" if GTK_MISMATCH else "",
                 "yes" if Tepl is not None else "no",
-                self._panel_mode or "none", WEBKIT or "unavailable"))
+                self._panel_side or "none", self._panel_mode or "none",
+                WEBKIT or "unavailable"))
 
         GLib.idle_add(self._initial_render)
 
@@ -151,11 +155,31 @@ class WindowHelper(GObject.Object):
                 app.set_accels_for_action("win." + ACTION_NAME, [])
 
     def _build_widget(self):
-        self._widget, self._is_webkit = create_preview()
+        self._widget, self._is_webkit = create_preview(self.config)
+
+    def _pick_panel(self):
+        """Return (panel, side) honouring the panel_side config setting."""
+        if str(self.config.get("panel_side", "bottom")).lower() == "side":
+            getter = getattr(self.window, "get_side_panel", None)
+            if getter is not None:
+                try:
+                    panel = getter()
+                except Exception:
+                    panel = None
+                if panel is not None:
+                    return panel, "side"
+        getter = getattr(self.window, "get_bottom_panel", None)
+        if getter is None:
+            return None, None
+        try:
+            return getter(), "bottom"
+        except Exception:
+            return None, None
 
     def _install_panel(self):
-        panel = self.window.get_bottom_panel()
+        panel, side = self._pick_panel()
         self._panel = panel
+        self._panel_side = side
         if panel is None:
             self._fallback_to_browser()
             return

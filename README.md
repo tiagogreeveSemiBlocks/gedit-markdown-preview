@@ -5,8 +5,8 @@ Live Markdown preview for gedit, written in Python. Toggle a bottom panel
 
 ## Features
 
-- Live preview in a bottom panel (WebKit2GTK), re-rendered on every edit with
-  debouncing
+- Live preview in the bottom or side panel (WebKit2GTK, configurable via
+  `panel_side`), re-rendered on every edit with debouncing
 - Automatic light/dark theme matching gedit, or pick one in the config
 - Keeps your place in the preview across re-renders (scroll fraction is
   preserved)
@@ -63,7 +63,9 @@ Edit `~/.config/gedit/markdown-preview/config.json` (create it if missing):
   "theme": "auto",
   "refresh_ms": 250,
   "sync_scroll": true,
-  "open_mode": "panel"
+  "open_mode": "panel",
+  "panel_side": "bottom",
+  "allow_file_access": true
 }
 ```
 
@@ -75,6 +77,8 @@ Edit `~/.config/gedit/markdown-preview/config.json` (create it if missing):
 | `refresh_ms` | milliseconds | Debounce before re-rendering after an edit |
 | `sync_scroll` | boolean | Keep the preview scroll position across re-renders |
 | `open_mode` | `panel` | Reserved for future use; panel is the only embedded mode |
+| `panel_side` | `bottom` or `side` | Which panel hosts the preview (restart gedit after changing) |
+| `allow_file_access` | boolean | Let the preview load local files (relative images, etc.). Set to `false` to forbid the preview from reading any file from disk; relative images then appear broken |
 
 ## Extending
 
