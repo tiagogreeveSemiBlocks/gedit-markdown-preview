@@ -16,18 +16,49 @@ def _log(message):
     sys.stderr.write("markdown-preview: %s\n" % message)
 
 
+def _doc_location(doc):
+    """Get the document's GFile across gedit versions.
+
+    Old gedit exposes GeditDocument.get_location(); libgedit-gedit
+    (gedit 46+) is Tepl-based and exposes get_file().get_location().
+    """
+    getter = getattr(doc, "get_location", None)
+    if getter is not None:
+        try:
+            return getter()
+        except Exception:
+            pass
+    file_getter = getattr(doc, "get_file", None)
+    if file_getter is not None:
+        try:
+            file_obj = file_getter()
+            if file_obj is not None and hasattr(file_obj, "get_location"):
+                return file_obj.get_location()
+        except Exception:
+            pass
+    try:
+        return doc.get_property("location")
+    except Exception:
+        return None
+
+
 def _is_markdown_tab(tab):
     if tab is None:
         return False
     doc = tab.get_document()
-    lang = doc.get_language()
-    if lang is not None and lang.get_id() in ("markdown", "pandoc", "md"):
-        return True
-    location = doc.get_location()
-    if location is None:
-        return False
-    path = location.get_path()
-    return bool(path) and path.lower().endswith(MARKDOWN_EXTS)
+    location = _doc_location(doc)
+    if location is not None:
+        try:
+            path = location.get_path()
+        except Exception:
+            path = None
+        if path and path.lower().endswith(MARKDOWN_EXTS):
+            return True
+    try:
+        lang = doc.get_language()
+    except Exception:
+        lang = None
+    return lang is not None and lang.get_id() in ("markdown", "pandoc", "md")
 
 
 class WindowHelper(GObject.Object):
@@ -258,9 +289,12 @@ class WindowHelper(GObject.Object):
         css = self._resolve_css()
         page = render_page(body, css)
         base_uri = None
-        location = doc.get_location()
+        location = _doc_location(doc)
         if location is not None:
-            path = location.get_path()
+            try:
+                path = location.get_path()
+            except Exception:
+                path = None
             if path:
                 from pathlib import Path as _Path
                 base_uri = file_uri(_Path(path).parent)

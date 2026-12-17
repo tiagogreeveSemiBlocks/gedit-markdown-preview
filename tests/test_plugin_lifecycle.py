@@ -57,6 +57,39 @@ class FakeDocument(FakeSignalEmitter):
         self._text = text
 
 
+class FakeTeplFile:
+    """Mimics TeplFile: holds a GFile-ish location."""
+
+    def __init__(self, location):
+        self._location = location
+
+    def get_location(self):
+        return self._location
+
+
+class FakeTeplStyleDocument(FakeSignalEmitter):
+    """Document speaking the libgedit-gedit API (get_file, no get_location)."""
+
+    def __init__(self, text="# Hello\n\nSome *text*.\n", path="/tmp/test.md"):
+        super().__init__()
+        self._text = text
+        self._location = FakeLocation(path) if path else None
+
+    def get_language(self):
+        return None
+
+    def get_file(self):
+        if self._location is None:
+            return None
+        return FakeTeplFile(self._location)
+
+    def get_bounds(self):
+        return (None, None)
+
+    def get_text(self, start, end, include_hidden=True):
+        return self._text
+
+
 class FakeLanguage:
     def __init__(self, lang_id):
         self._id = lang_id
@@ -228,6 +261,16 @@ class PluginLifecycleTest(unittest.TestCase):
         window.emit("active-tab-changed")
         window.emit("active-tab-changed", None)
         window.emit("tab-added", FakeTab(doc))
+        helper.deactivate()
+
+    def test_tepl_style_document_is_detected_and_rendered(self):
+        doc = FakeTeplStyleDocument("# Via get_file\n")
+        window = FakeWindow([doc], FakeTeplPanel())
+        helper = WindowHelper(window)
+
+        widget = window._panel.items[0].widget
+        self.assertIn("<h1>Via get_file</h1>",
+                      widget._path.read_text(encoding="utf-8"))
         helper.deactivate()
 
     def test_toggle_action_registered(self):
