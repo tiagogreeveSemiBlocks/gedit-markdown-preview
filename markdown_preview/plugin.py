@@ -15,7 +15,7 @@ RST_EXTS = (".rst", ".rest")
 ACTION_NAME = "markdown-preview-toggle"
 PREFS_ACTION_NAME = "markdown-preview-preferences"
 PANEL_ITEM_NAME = "markdown-preview"
-PLUGIN_VERSION = "1.2.0"
+PLUGIN_VERSION = "1.3.0"
 
 
 def _log(message):
@@ -201,7 +201,8 @@ class WindowHelper(GObject.Object):
 
     def _build_widget(self):
         self._widget, self._is_webkit = create_preview(
-            self.config, on_preferences=self._on_preferences)
+            self.config, on_preferences=self._on_preferences,
+            on_refresh=self.render)
 
     def _on_preferences(self, *args):
         app = self.window.get_application()
@@ -334,16 +335,27 @@ class WindowHelper(GObject.Object):
             return
         self._connected_docs.add(doc)
         try:
-            doc.connect("changed", self._on_doc_changed)
+            doc.connect("changed", self._on_doc_edited)
             doc.connect("loaded", self._on_doc_changed)
         except (AttributeError, TypeError):
             self._connected_docs.discard(doc)
 
     # -- rendering ---------------------------------------------------------
 
+    def _manual_render_mode(self):
+        return str(self.config.get("render_mode", "auto")).lower() == "manual"
+
+    def _on_doc_edited(self, doc, *args):
+        if self._manual_render_mode():
+            return
+        self._on_doc_changed(doc)
+
     def _on_doc_changed(self, doc, *args):
         if not _is_markdown_tab(self.window.get_active_tab()):
             return
+        self._auto_render(doc)
+
+    def _auto_render(self, doc):
         self._cancel_pending()
         delay = max(50, int(self.config.get("refresh_ms", 250)))
         self._pending_id = GLib.timeout_add(delay, self._render_timeout, doc)

@@ -5,6 +5,8 @@ variants), the TeplPanel/legacy panel APIs, documents and actions, so the
 wiring bugs that previously only surfaced in a real gedit are caught here.
 """
 
+import os
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -508,3 +510,63 @@ class PluginLifecycleTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ManualRenderModeTest(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self._old = os.environ.get("MARKDOWN_PREVIEW_CONFIG_DIR")
+        os.environ["MARKDOWN_PREVIEW_CONFIG_DIR"] = self._tmp.name
+        self.addCleanup(self._restore_env)
+        cfg = config.load_config()
+        cfg["render_mode"] = "manual"
+        cfg["allow_file_access"] = False
+        config.save_config(cfg)
+
+        self._markdown_renderer = renderers_mod.RENDERERS.pop("markdown", None)
+        self.addCleanup(self._restore_markdown_renderer)
+
+    def _restore_env(self):
+        if self._old is None:
+            os.environ.pop("MARKDOWN_PREVIEW_CONFIG_DIR", None)
+        else:
+            os.environ["MARKDOWN_PREVIEW_CONFIG_DIR"] = self._old
+
+    def _restore_markdown_renderer(self):
+        if self._markdown_renderer is not None:
+            renderers_mod.RENDERERS["markdown"] = self._markdown_renderer
+
+    def test_edit_does_not_rerender_in_manual_mode(self):
+        doc = FakeDocument()
+        window = FakeWindow([doc], FakeTeplPanel())
+        helper = WindowHelper(window)
+
+        widget = window._panel.items[0].widget
+        doc.set_text("# Manual heading\n")
+        doc.emit("changed", None)
+        self.assertNotIn("Manual heading", rendered_html(widget))
+        helper.deactivate()
+
+    def test_refresh_button_rerenders_in_manual_mode(self):
+        doc = FakeDocument()
+        window = FakeWindow([doc], FakeTeplPanel())
+        helper = WindowHelper(window)
+
+        widget = window._panel.items[0].widget
+        doc.set_text("# Manual heading\n")
+        self.assertIsNotNone(widget.refresh_button)
+        widget.refresh_button.emit("clicked")
+        self.assertIn("Manual heading", rendered_html(widget))
+        helper.deactivate()
+
+    def test_loaded_still_renders_in_manual_mode(self):
+        doc = FakeDocument()
+        window = FakeWindow([doc], FakeTeplPanel())
+        helper = WindowHelper(window)
+
+        widget = window._panel.items[0].widget
+        doc.set_text("# Loaded doc\n")
+        doc.emit("loaded")
+        self.assertIn("Loaded doc", rendered_html(widget))
+        helper.deactivate()

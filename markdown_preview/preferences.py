@@ -21,6 +21,7 @@ from . import config
 
 PANEL_SIDES = ("bottom", "side")
 THEMES = ("auto", "default", "dark")
+RENDER_MODES = ("auto", "manual")
 CHECK_KEYS = (
     ("allow_file_access", "Load local files (needed for relative images)"),
     ("clear_on_non_markdown", "Empty preview on non-Markdown tabs"),
@@ -51,6 +52,7 @@ class SettingsForm:
         for key, label in CHECK_KEYS:
             row = self._add_check(row, key, label)
         row = self._add_combo(row, "panel_side", "Panel", PANEL_SIDES)
+        row = self._add_combo(row, "render_mode", "Render mode", RENDER_MODES)
         row = self._add_combo(row, "theme", "Theme", THEMES)
         self._add_spin(row, "refresh_ms", "Re-render delay (ms)",
                        50, 5000, 10)
@@ -111,7 +113,7 @@ class SettingsForm:
         for key, _label in CHECK_KEYS:
             if key in self.widgets:
                 cfg[key] = self.widgets[key].get_active()
-        for key in ("panel_side", "theme"):
+        for key in ("panel_side", "theme", "render_mode"):
             if key in self.widgets:
                 value = self.widgets[key].get_active_text()
                 if value:

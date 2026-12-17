@@ -130,3 +130,11 @@ class PreferencesDialogTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_render_mode_default_and_collected(self):
+        form = SettingsForm()
+        self.assertEqual(form.widgets["render_mode"].get_active_text(),
+                         "auto")
+        form.widgets["render_mode"].set_active(1)
+        cfg = form.collect()
+        self.assertEqual(cfg["render_mode"], "manual")

@@ -100,6 +100,7 @@ start:
 | `open_mode` | `panel` | Reserved for future use; panel is the only embedded mode |
 | `panel_side` | `bottom` or `side` | Which panel hosts the preview (applies immediately) |
 | `allow_file_access` | boolean | Let the preview load local files (relative images, etc.). Set to `false` to forbid the preview from reading any file from disk; relative images then appear broken |
+| `render_mode` | `auto` or `manual` | `auto` re-renders as you type; `manual` renders only on the preview's refresh button, tab switches and the toggle shortcut |
 | `clear_on_non_markdown` | boolean | Empty the preview when you switch to a non-Markdown tab (default `true`) |
 
 ## Extending

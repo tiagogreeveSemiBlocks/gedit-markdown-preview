@@ -57,6 +57,7 @@ import json, sys
 
 DEFAULTS = {
     "renderer": "auto",
+    "render_mode": "auto",
     "markdown_extensions": ["extra", "sane_lists", "toc", "codehilite"],
     "theme": "auto",
     "refresh_ms": 250,
@@ -89,6 +90,7 @@ else
   cat > "$CONFIG_DIR/config.json" <<'EOF'
 {
   "renderer": "auto",
+  "render_mode": "auto",
   "markdown_extensions": ["extra", "sane_lists", "toc", "codehilite"],
   "theme": "auto",
   "refresh_ms": 250,

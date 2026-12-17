@@ -46,25 +46,37 @@ def base_uri_dir(base_uri):
         return None
 
 
-def _gear_button(on_preferences):
+def _header_button(icon_name, fallback_label, tooltip, callback):
     button = Gtk.Button()
     try:
         icon = Gtk.Image.new_from_icon_name(
-            "preferences-system-symbolic",
+            icon_name,
             getattr(Gtk.IconSize, "BUTTON", Gtk.IconSize.MENU)
             if hasattr(Gtk, "IconSize") else None)
         button.set_image(icon)
     except Exception:
         try:
-            button.set_label("Preferences")
+            button.set_label(fallback_label)
         except Exception:
             pass
     try:
-        button.set_tooltip_text("Markdown Preview preferences (Ctrl+Alt+P)")
+        button.set_tooltip_text(tooltip)
     except Exception:
         pass
-    button.connect("clicked", lambda _b: on_preferences())
+    button.connect("clicked", lambda _b: callback())
     return button
+
+
+def _gear_button(on_preferences):
+    return _header_button(
+        "preferences-system-symbolic", "Preferences",
+        "Markdown Preview preferences (Ctrl+Alt+P)", on_preferences)
+
+
+def _refresh_button(on_refresh):
+    return _header_button(
+        "view-refresh-symbolic", "Refresh",
+        "Re-render the preview now", on_refresh)
 
 
 if WEBKIT is not None:
@@ -72,7 +84,7 @@ if WEBKIT is not None:
     class WebKitPreview(Gtk.Box):
         """Embedded preview using WebKitGTK."""
 
-        def __init__(self, config=None, on_preferences=None):
+        def __init__(self, config=None, on_preferences=None, on_refresh=None):
             super().__init__(orientation=Gtk.Orientation.VERTICAL)
             self._config = config or {}
             self._last_page_path = None
@@ -83,13 +95,20 @@ if WEBKIT is not None:
                 self.view.connect("load-changed", self._on_load_changed)
             except Exception:
                 pass
+            self.refresh_button = None
+            buttons = []
             if on_preferences is not None:
+                buttons.append(_gear_button(on_preferences))
+            if on_refresh is not None:
+                self.refresh_button = _refresh_button(on_refresh)
+                buttons.append(self.refresh_button)
+            if buttons:
                 header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
-                gear = _gear_button(on_preferences)
-                try:
-                    header.pack_end(gear, False, False, 0)
-                except Exception:
-                    box_pack(header, gear)
+                for button in buttons:
+                    try:
+                        header.pack_end(button, False, False, 0)
+                    except Exception:
+                        box_pack(header, button)
                 box_pack(self, header, expand=False)
             box_pack(self, self.view, expand=True)
             self.set_size_request(-1, 150)
@@ -192,7 +211,7 @@ class BrowserPreview(Gtk.Box):
     The browser tab shows the state at the last manual refresh.
     """
 
-    def __init__(self, on_preferences=None):
+    def __init__(self, on_preferences=None, on_refresh=None):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         self._path = Path(tempfile.gettempdir()) / "gedit-markdown-preview.html"
         label = Gtk.Label(
@@ -201,6 +220,10 @@ class BrowserPreview(Gtk.Box):
         self._button.connect("clicked", self._on_clicked)
         box_pack(self, label)
         box_pack(self, self._button)
+        self.refresh_button = None
+        if on_refresh is not None:
+            self.refresh_button = _refresh_button(on_refresh)
+            box_pack(self, self.refresh_button, expand=False)
         if on_preferences is not None:
             box_pack(self, _gear_button(on_preferences), expand=False)
         self.set_size_request(-1, 80)
@@ -224,7 +247,7 @@ class BrowserPreview(Gtk.Box):
         pass
 
 
-def create_preview(config=None, on_preferences=None):
+def create_preview(config=None, on_preferences=None, on_refresh=None):
     if WEBKIT is not None:
-        return WebKitPreview(config, on_preferences), True
-    return BrowserPreview(on_preferences), False
+        return WebKitPreview(config, on_preferences, on_refresh), True
+    return BrowserPreview(on_preferences, on_refresh), False
