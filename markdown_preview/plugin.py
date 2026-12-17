@@ -14,6 +14,7 @@ MARKDOWN_EXTS = (".md", ".markdown", ".mdown", ".mkd")
 ACTION_NAME = "markdown-preview-toggle"
 PREFS_ACTION_NAME = "markdown-preview-preferences"
 PANEL_ITEM_NAME = "markdown-preview"
+PLUGIN_VERSION = "1.1.0"
 
 
 def _log(message):
@@ -108,9 +109,10 @@ class WindowHelper(GObject.Object):
         for doc in window.get_documents():
             self._connect_doc(doc)
 
-        _log("gedit=%s.%s gtk=%s(%s dep=%s%s) tepl=%s panel=%s panel_mode=%s "
-             "webkit=%s"
-             % (GEDIT_MAJOR, GEDIT_MINOR, 4 if GTK4 else 3, GTK_SOURCE, GTK_DEP,
+        _log("plugin v%s | gedit=%s.%s gtk=%s(%s dep=%s%s) tepl=%s "
+             "panel=%s panel_mode=%s webkit=%s"
+             % (PLUGIN_VERSION,
+                GEDIT_MAJOR, GEDIT_MINOR, 4 if GTK4 else 3, GTK_SOURCE, GTK_DEP,
                 " MISMATCH" if GTK_MISMATCH else "",
                 "yes" if Tepl is not None else "no",
                 self._panel_side or "none", self._panel_mode or "none",

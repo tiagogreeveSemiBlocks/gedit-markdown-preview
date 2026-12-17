@@ -7,4 +7,4 @@ Description=Live preview of Markdown documents as you type, with pluggable rende
 Authors=tiagogreeveSemiBlocks
 Copyright=Copyright © 2026 tiagogreeveSemiBlocks
 Website=https://github.com/tiagogreeveSemiBlocks/gedit-markdown-preview
-Version=1.0.0
+Version=1.1.0
