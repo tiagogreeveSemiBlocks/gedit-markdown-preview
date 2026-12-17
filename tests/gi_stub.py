@@ -57,6 +57,90 @@ class _FakeButton(_FakeWidget):
         return _FakeWidget.connect(self, signal, callback)
 
 
+class _FakeDialog(_FakeWidget):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._buttons = []
+        self._response = None
+        self.destroyed = False
+
+    def add_button(self, label, response_id):
+        self._buttons.append((label, response_id))
+
+    def get_content_area(self):
+        return _FakeBox()
+
+    def set_transient_for(self, parent):
+        self.parent = parent
+
+    def set_default_size(self, width, height):
+        self.size = (width, height)
+
+    def run(self):
+        return self._response
+
+    def destroy(self):
+        self.destroyed = True
+
+
+class _FakeCheckButton(_FakeWidget):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.active = False
+
+    def set_active(self, active):
+        self.active = bool(active)
+
+    def get_active(self):
+        return self.active
+
+
+class _FakeComboBoxText(_FakeWidget):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.items = []
+        self.index = -1
+
+    def append_text(self, text):
+        self.items.append(text)
+
+    def set_active(self, index):
+        self.index = index
+
+    def get_active(self):
+        return self.index
+
+    def get_active_text(self):
+        if 0 <= self.index < len(self.items):
+            return self.items[self.index]
+        return None
+
+
+class _FakeSpinButton(_FakeWidget):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.value = 0.0
+
+    @classmethod
+    def new_with_range(cls, low, high, step):
+        return cls(min=low, max=high, step=step)
+
+    def set_value(self, value):
+        self.value = float(value)
+
+    def get_value(self):
+        return self.value
+
+
+class _FakeGrid(_FakeWidget):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.cells = []
+
+    def attach(self, child, left, top, width, height):
+        self.cells.append((child, left, top, width, height))
+
+
 class _FakeSettings(_FakeWidget):
     def get_property(self, name):
         return False
@@ -188,7 +272,13 @@ def install():
         Button=_FakeButton,
         Image=_FakeWidget,
         Settings=_FakeSettings,
-        get_major_version=lambda: 4,
+        Dialog=_FakeDialog,
+        CheckButton=_FakeCheckButton,
+        ComboBoxText=_FakeComboBoxText,
+        SpinButton=_FakeSpinButton,
+        Grid=_FakeGrid,
+        ResponseType=_simple(OK=-3, CANCEL=-6),
+        get_major_version=lambda: 3,
     )
     gedit = _simple(
         Window=object,

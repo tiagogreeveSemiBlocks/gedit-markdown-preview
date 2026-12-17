@@ -4,11 +4,12 @@ import subprocess
 import tempfile
 from pathlib import Path
 from urllib.parse import urlparse
-from urllib.request import pathname2url, url2pathname
+from urllib.request import url2pathname
 
 import gi
 
 from .compat import GTK4, Gtk, box_pack, show_all
+from .images import file_uri
 
 if GTK4:
     WEBKIT = None
@@ -32,10 +33,6 @@ else:
             continue
 
 
-def file_uri(path):
-    return "file://" + pathname2url(str(path))
-
-
 PAGE_FILE_NAME = ".gedit-markdown-preview.html"
 
 
@@ -49,17 +46,46 @@ def base_uri_dir(base_uri):
         return None
 
 
+def _gear_button(on_preferences):
+    button = Gtk.Button()
+    try:
+        icon = Gtk.Image.new_from_icon_name(
+            "preferences-system-symbolic",
+            getattr(Gtk.IconSize, "BUTTON", Gtk.IconSize.MENU)
+            if hasattr(Gtk, "IconSize") else None)
+        button.set_image(icon)
+    except Exception:
+        try:
+            button.set_label("Preferences")
+        except Exception:
+            pass
+    try:
+        button.set_tooltip_text("Markdown Preview preferences (Ctrl+Alt+P)")
+    except Exception:
+        pass
+    button.connect("clicked", lambda _b: on_preferences())
+    return button
+
+
 if WEBKIT is not None:
 
     class WebKitPreview(Gtk.Box):
         """Embedded preview using WebKitGTK."""
 
-        def __init__(self, config=None):
+        def __init__(self, config=None, on_preferences=None):
             super().__init__(orientation=Gtk.Orientation.VERTICAL)
             self._config = config or {}
             self._last_page_path = None
             self.view = WebKit2.WebView()
             self._configure_settings()
+            if on_preferences is not None:
+                header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+                gear = _gear_button(on_preferences)
+                try:
+                    header.pack_end(gear, False, False, 0)
+                except Exception:
+                    box_pack(header, gear)
+                box_pack(self, header, expand=False)
             box_pack(self, self.view, expand=True)
             self.set_size_request(-1, 150)
             show_all(self)
@@ -139,7 +165,7 @@ class BrowserPreview(Gtk.Box):
     The browser tab shows the state at the last manual refresh.
     """
 
-    def __init__(self):
+    def __init__(self, on_preferences=None):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         self._path = Path(tempfile.gettempdir()) / "gedit-markdown-preview.html"
         label = Gtk.Label(
@@ -148,6 +174,8 @@ class BrowserPreview(Gtk.Box):
         self._button.connect("clicked", self._on_clicked)
         box_pack(self, label)
         box_pack(self, self._button)
+        if on_preferences is not None:
+            box_pack(self, _gear_button(on_preferences), expand=False)
         self.set_size_request(-1, 80)
         show_all(self)
 
@@ -169,7 +197,7 @@ class BrowserPreview(Gtk.Box):
         pass
 
 
-def create_preview(config=None):
+def create_preview(config=None, on_preferences=None):
     if WEBKIT is not None:
-        return WebKitPreview(config), True
-    return BrowserPreview(), False
+        return WebKitPreview(config, on_preferences), True
+    return BrowserPreview(on_preferences), False

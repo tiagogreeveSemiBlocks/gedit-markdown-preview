@@ -35,9 +35,31 @@ def user_styles_dir():
     return config_dir() / "styles"
 
 
+def config_path():
+    return config_dir() / "config.json"
+
+
+def save_config(cfg):
+    """Write cfg (merged over DEFAULTS) to config.json, creating the dir."""
+    directory = config_dir()
+    try:
+        directory.mkdir(parents=True, exist_ok=True)
+        data = {key: cfg.get(key, default)
+                for key, default in DEFAULTS.items()}
+        with open(config_path(), "w", encoding="utf-8") as fh:
+            json.dump(data, fh, indent=2)
+            fh.write("\n")
+        return True
+    except OSError:
+        return False
+
+
 def load_config():
     cfg = dict(DEFAULTS)
-    path = config_dir() / "config.json"
+    path = config_path()
+    if not path.exists():
+        save_config(cfg)
+        return cfg
     try:
         with open(path, "r", encoding="utf-8") as fh:
             data = json.load(fh)

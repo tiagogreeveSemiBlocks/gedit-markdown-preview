@@ -5,11 +5,14 @@ import traceback
 
 from .compat import GEDIT_MAJOR, GEDIT_MINOR, GTK4, GTK_DEP, GTK_MISMATCH, GTK_SOURCE, Gdk, Gedit, Gio, GLib, GObject, Gtk, Tepl  # noqa: F401
 from . import config
+from .images import inline_images
+from .preferences import show_preferences
 from .preview import WEBKIT, BrowserPreview, create_preview, file_uri
 from .renderers import get_renderer, render_page
 
 MARKDOWN_EXTS = (".md", ".markdown", ".mdown", ".mkd")
 ACTION_NAME = "markdown-preview-toggle"
+PREFS_ACTION_NAME = "markdown-preview-preferences"
 PANEL_ITEM_NAME = "markdown-preview"
 
 
@@ -84,6 +87,9 @@ class WindowHelper(GObject.Object):
         self._action = Gio.SimpleAction.new(ACTION_NAME, None)
         self._action.connect("activate", self._on_toggle)
         window.add_action(self._action)
+        self._prefs_action = Gio.SimpleAction.new(PREFS_ACTION_NAME, None)
+        self._prefs_action.connect("activate", self._on_preferences)
+        window.add_action(self._prefs_action)
         self._add_accel()
 
         self._build_widget()
@@ -121,11 +127,14 @@ class WindowHelper(GObject.Object):
             try:
                 group = Gtk.AccelGroup()
                 self.window.add_accel_group(group)
-                keyval = Gdk.keyval_from_name("m")
                 mods = Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.MOD1_MASK
-                group.connect(keyval, mods, 0, self._on_accel_activated)
+                group.connect(Gdk.keyval_from_name("m"), mods, 0,
+                              self._on_accel_activated)
+                group.connect(Gdk.keyval_from_name("p"), mods, 0,
+                              self._on_prefs_accel_activated)
                 self._accel_group = group
-                _log("shortcut Ctrl+Alt+M registered via window AccelGroup")
+                _log("shortcuts Ctrl+Alt+M (toggle) and Ctrl+Alt+P "
+                     "(preferences) registered via window AccelGroup")
                 return
             except Exception:
                 self._accel_group = None
@@ -133,13 +142,20 @@ class WindowHelper(GObject.Object):
         if app is not None:
             app.set_accels_for_action(
                 "win." + ACTION_NAME, ["<Control><Alt>m"])
-            _log("shortcut Ctrl+Alt+M registered via application accels")
+            app.set_accels_for_action(
+                "win." + PREFS_ACTION_NAME, ["<Control><Alt>p"])
+            _log("shortcuts registered via application accels")
         else:
-            _log("no application object; shortcut not registered "
+            _log("no application object; shortcuts not registered "
                  "(preview still renders; use the panel tab)")
 
     def _on_accel_activated(self, group, acceleratable, keyval, modifier):
         self._on_toggle(None, None)
+        return True
+
+    def _on_prefs_accel_activated(self, group, acceleratable, keyval,
+                                  modifier):
+        self._on_preferences()
         return True
 
     def _remove_accel(self):
@@ -155,7 +171,15 @@ class WindowHelper(GObject.Object):
                 app.set_accels_for_action("win." + ACTION_NAME, [])
 
     def _build_widget(self):
-        self._widget, self._is_webkit = create_preview(self.config)
+        self._widget, self._is_webkit = create_preview(
+            self.config, on_preferences=self._on_preferences)
+
+    def _on_preferences(self, *args):
+        try:
+            show_preferences(self.window)
+        except Exception:
+            _log("could not open preferences:")
+            traceback.print_exc(file=sys.stderr)
 
     def _pick_panel(self):
         """Return (panel, side) honouring the panel_side config setting."""
@@ -336,6 +360,7 @@ class WindowHelper(GObject.Object):
         css = self._resolve_css()
         page = render_page(body, css)
         base_uri = None
+        doc_dir = None
         location = _doc_location(doc)
         if location is not None:
             try:
@@ -344,7 +369,13 @@ class WindowHelper(GObject.Object):
                 path = None
             if path:
                 from pathlib import Path as _Path
-                base_uri = file_uri(_Path(path).parent)
+                doc_dir = _Path(path).parent
+                base_uri = file_uri(doc_dir)
+
+        if doc_dir is not None:
+            page = inline_images(
+                page, doc_dir,
+                allow_file_access=self.config.get("allow_file_access", True))
 
         fraction = None
         if self._is_webkit and self.config.get("sync_scroll", True):
@@ -466,6 +497,7 @@ class WindowHelper(GObject.Object):
         self._handlers = []
         self._remove_accel()
         self.window.remove_action(ACTION_NAME)
+        self.window.remove_action(PREFS_ACTION_NAME)
         if self._panel is None:
             return
         if self._panel_mode in ("tepl", "tepl-vfunc") and self._panel_item is not None:
