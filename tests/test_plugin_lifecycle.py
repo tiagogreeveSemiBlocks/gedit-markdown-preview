@@ -156,9 +156,11 @@ class FakeWindow(FakeSignalEmitter):
 
 
 class PluginLifecycleTest(unittest.TestCase):
-    def _browser_mock(self):
+    def setUp(self):
         import markdown_preview.preview as preview_mod
-        return mock.patch.object(preview_mod.subprocess, "Popen")
+        patcher = mock.patch.object(preview_mod.subprocess, "Popen")
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def test_tepl_panel_full_lifecycle(self):
         doc = FakeDocument()
@@ -180,19 +182,26 @@ class PluginLifecycleTest(unittest.TestCase):
         helper.deactivate()
         self.assertEqual(panel.items, [])
 
-    def test_edit_triggers_render_into_panel(self):
+    def test_edit_renders_without_toggle(self):
         doc = FakeDocument()
         window = FakeWindow([doc], FakeTeplPanel())
         helper = WindowHelper(window)
 
-        window.trigger_toggle()
         widget = window._panel.items[0].widget
-        with self._browser_mock():
-            doc.set_text("# New heading\n")
-            doc.emit("changed", None)
-            helper.render()
+        doc.set_text("# Auto heading\n")
+        doc.emit("changed", None)
 
-        self.assertIn("<h1>New heading</h1>",
+        self.assertIn("<h1>Auto heading</h1>",
+                      widget._path.read_text(encoding="utf-8"))
+        helper.deactivate()
+
+    def test_initial_render_on_activate(self):
+        doc = FakeDocument("# First\n")
+        window = FakeWindow([doc], FakeTeplPanel())
+        helper = WindowHelper(window)
+
+        widget = window._panel.items[0].widget
+        self.assertIn("<h1>First</h1>",
                       widget._path.read_text(encoding="utf-8"))
         helper.deactivate()
 
@@ -207,8 +216,7 @@ class PluginLifecycleTest(unittest.TestCase):
         window = FakeWindow([FakeDocument()], FakeDumbPanel())
         helper = WindowHelper(window)
         self.assertEqual(helper._panel_mode, "browser")
-        with self._browser_mock():
-            window.trigger_toggle()
+        window.trigger_toggle()
         helper.deactivate()
 
     def test_argumentless_signals_are_tolerated(self):
