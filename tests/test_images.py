@@ -40,6 +40,24 @@ class InlineImagesTest(unittest.TestCase):
         result = inline_images('<img src="my%20dir/i.png">', self.base)
         self.assertIn("data:image/png;base64,", result)
 
+    def test_image_found_in_parent_directory(self):
+        docs = self.base / "docs"
+        docs.mkdir()
+        result = inline_images('<img src="diagrams/x.svg">', docs)
+        self.assertIn("data:image/svg+xml;base64,", result)
+
+    def test_image_found_two_levels_up(self):
+        deep = self.base / "a" / "b" / "docs"
+        deep.mkdir(parents=True)
+        result = inline_images('<img src="diagrams/x.svg">', deep)
+        self.assertIn("data:image/svg+xml;base64,", result)
+
+    def test_parent_search_is_bounded(self):
+        deep = self.base / "l1" / "l2" / "l3" / "l4" / "docs"
+        deep.mkdir(parents=True)
+        result = inline_images('<img src="diagrams/x.svg">', deep)
+        self.assertEqual(result, '<img src="diagrams/x.svg">')
+
     def test_remote_sources_untouched(self):
         html = ('<img src="https://x/y.png"><img src="http://x/y.png">'
                 '<img src="data:image/png;base64,AAA">')

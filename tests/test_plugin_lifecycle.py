@@ -464,6 +464,37 @@ class PluginLifecycleTest(unittest.TestCase):
         widget = plugin.do_create_configure_widget()
         self.assertIsNotNone(widget)
 
+    def test_relative_image_in_parent_dir_is_inlined(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            docs = Path(tmp) / "docs"
+            docs.mkdir()
+            diagrams = Path(tmp) / "diagrams"
+            diagrams.mkdir()
+            (diagrams / "fd.svg").write_bytes(b"<svg>d</svg>")
+            doc = FakeDocument("![D](diagrams/fd.svg)\n",
+                               path=str(docs / "t.md"))
+            window = FakeWindow([doc], FakeTeplPanel())
+            helper = WindowHelper(window)
+
+            html = rendered_html(window._panel.items[0].widget)
+            self.assertIn("data:image/svg+xml;base64,", html)
+            helper.deactivate()
+
+    def test_scroll_fraction_is_restored_after_rerender(self):
+        doc = FakeDocument("# First\n")
+        window = FakeWindow([doc], FakeTeplPanel())
+        helper = WindowHelper(window)
+        widget = window._panel.items[0].widget
+
+        widget.view._title = "mdp:0.5000"
+        doc.set_text("# First edited\n")
+        doc.emit("changed")
+
+        self.assertTrue(any("scrollTo(0, 0.500000" in script
+                            for script in widget.view.scripts))
+        helper.deactivate()
+
 
 if __name__ == "__main__":
     unittest.main()
