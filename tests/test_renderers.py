@@ -64,6 +64,14 @@ class FallbackRendererTest(unittest.TestCase):
 
 
 class RendererSelectionTest(unittest.TestCase):
+    def setUp(self):
+        self._markdown = RENDERERS.pop("markdown", None)
+        self.addCleanup(self._restore_markdown)
+
+    def _restore_markdown(self):
+        if self._markdown is not None:
+            RENDERERS["markdown"] = self._markdown
+
     def test_fallback_available_without_markdown(self):
         cfg = {"renderer": "auto"}
         r = get_renderer(cfg)

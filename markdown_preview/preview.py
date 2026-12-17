@@ -8,7 +8,7 @@ from urllib.request import url2pathname
 
 import gi
 
-from .compat import GTK4, Gtk, box_pack, show_all
+from .compat import GLib, GTK4, Gtk, box_pack, show_all
 from .images import file_uri
 
 if GTK4:
@@ -76,8 +76,13 @@ if WEBKIT is not None:
             super().__init__(orientation=Gtk.Orientation.VERTICAL)
             self._config = config or {}
             self._last_page_path = None
+            self._pending_fraction = None
             self.view = WebKit2.WebView()
             self._configure_settings()
+            try:
+                self.view.connect("load-changed", self._on_load_changed)
+            except Exception:
+                pass
             if on_preferences is not None:
                 header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
                 gear = _gear_button(on_preferences)
@@ -146,6 +151,27 @@ if WEBKIT is not None:
         def set_scroll_fraction(self, frac):
             if frac is None:
                 return
+            self._pending_fraction = frac
+            self._apply_fraction(frac)
+            # Re-apply once the page has had time to lay out fully (images
+            # included); the load-finished handler covers the normal case.
+            GLib.timeout_add(350, self._apply_fraction, frac)
+
+        def _on_load_changed(self, view, event):
+            try:
+                finished = WebKit2.LoadEvent.FINISHED
+            except Exception:
+                return
+            if event != finished:
+                return
+            frac = self._pending_fraction
+            if frac is not None:
+                self._pending_fraction = None
+                self._apply_fraction(frac)
+
+        def _apply_fraction(self, frac):
+            if frac is None:
+                return False
             script = (
                 "window.scrollTo(0, %f * (document.documentElement.scrollHeight "
                 "- window.innerHeight));" % frac
@@ -157,6 +183,7 @@ if WEBKIT is not None:
                     self.view.run_javascript(script, None, None)
             except Exception:
                 pass
+            return False
 
 
 class BrowserPreview(Gtk.Box):

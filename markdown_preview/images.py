@@ -27,6 +27,11 @@ MIME_TYPES = {
 
 MAX_IMAGE_BYTES = 20 * 1024 * 1024
 
+# Relative image paths are resolved against the document's directory first,
+# then its parent directories (docs/*.md commonly reference diagrams kept at
+# the project root).
+MAX_PARENT_DIRS = 3
+
 IMG_SRC_RE = re.compile(r"<img\b[^>]*?\bsrc=\"([^\"]+)\"", re.IGNORECASE)
 
 
@@ -55,11 +60,18 @@ def _resolve(src, base_dir):
         src = unquote(src)
     if src.startswith("/"):
         return None
-    try:
-        candidate = (base_dir / src).resolve()
-    except Exception:
-        return None
-    return candidate
+    current = base_dir
+    for _ in range(MAX_PARENT_DIRS + 1):
+        try:
+            candidate = (current / src).resolve()
+        except Exception:
+            return None
+        if candidate.is_file():
+            return candidate
+        if current.parent == current:
+            break
+        current = current.parent
+    return None
 
 
 def inline_images(html, base_dir, allow_file_access=True):
@@ -73,9 +85,9 @@ def inline_images(html, base_dir, allow_file_access=True):
         if _is_remote(src) or src.startswith("data:"):
             return match.group(0)
         candidate = _resolve(src, base_dir)
-        if candidate is None or not candidate.is_file():
-            _log("image not found, left as-is: %s (looked next to %s)"
-                 % (src, base_dir))
+        if candidate is None:
+            _log("image not found, left as-is: %s (searched next to %s and "
+                 "its %d parent directories)" % (src, base_dir, MAX_PARENT_DIRS))
             return match.group(0)
         uri = data_uri(candidate)
         if uri is None:

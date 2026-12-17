@@ -180,6 +180,8 @@ class _FakeWebKitView(_FakeWidget):
         super().__init__(*args, **kwargs)
         self.settings = _FakeWebKitSettings()
         self.last_load = None
+        self._title = None
+        self.scripts = []
 
     def get_settings(self):
         return self.settings
@@ -191,10 +193,10 @@ class _FakeWebKitView(_FakeWidget):
         self.last_load = (None, uri)
 
     def get_title(self):
-        return None
+        return self._title
 
-    def run_javascript(self, *args):
-        pass
+    def run_javascript(self, script, *args):
+        self.scripts.append(script)
 
 
 def add_webkit():

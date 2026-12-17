@@ -18,6 +18,7 @@ except ImportError:
     install()
 
 from markdown_preview import config  # noqa: E402
+from markdown_preview import renderers as renderers_mod  # noqa: E402
 from markdown_preview.plugin import WindowHelper  # noqa: E402
 
 
@@ -263,6 +264,15 @@ class PluginLifecycleTest(unittest.TestCase):
         patcher = mock.patch.object(preview_mod.subprocess, "Popen")
         patcher.start()
         self.addCleanup(patcher.stop)
+        # Rendered-HTML assertions are written against the fallback
+        # renderer; pin it so the tests do not depend on whether
+        # python3-markdown happens to be installed.
+        self._markdown_renderer = renderers_mod.RENDERERS.pop("markdown", None)
+        self.addCleanup(self._restore_markdown_renderer)
+
+    def _restore_markdown_renderer(self):
+        if self._markdown_renderer is not None:
+            renderers_mod.RENDERERS["markdown"] = self._markdown_renderer
 
     def test_tepl_panel_full_lifecycle(self):
         doc = FakeDocument()
@@ -463,6 +473,37 @@ class PluginLifecycleTest(unittest.TestCase):
         plugin = MarkdownPreviewPlugin()
         widget = plugin.do_create_configure_widget()
         self.assertIsNotNone(widget)
+
+    def test_relative_image_in_parent_dir_is_inlined(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            docs = Path(tmp) / "docs"
+            docs.mkdir()
+            diagrams = Path(tmp) / "diagrams"
+            diagrams.mkdir()
+            (diagrams / "fd.svg").write_bytes(b"<svg>d</svg>")
+            doc = FakeDocument("![D](diagrams/fd.svg)\n",
+                               path=str(docs / "t.md"))
+            window = FakeWindow([doc], FakeTeplPanel())
+            helper = WindowHelper(window)
+
+            html = rendered_html(window._panel.items[0].widget)
+            self.assertIn("data:image/svg+xml;base64,", html)
+            helper.deactivate()
+
+    def test_scroll_fraction_is_restored_after_rerender(self):
+        doc = FakeDocument("# First\n")
+        window = FakeWindow([doc], FakeTeplPanel())
+        helper = WindowHelper(window)
+        widget = window._panel.items[0].widget
+
+        widget.view._title = "mdp:0.5000"
+        doc.set_text("# First edited\n")
+        doc.emit("changed")
+
+        self.assertTrue(any("scrollTo(0, 0.500000" in script
+                            for script in widget.view.scripts))
+        helper.deactivate()
 
 
 if __name__ == "__main__":
