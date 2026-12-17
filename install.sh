@@ -48,7 +48,41 @@ CONFIG_DIR="$HOME/.config/gedit/markdown-preview"
 if flatpak info org.gnome.gedit >/dev/null 2>&1; then
   CONFIG_DIR="$HOME/.var/app/org.gnome.gedit/config/gedit/markdown-preview"
 fi
-if [[ ! -f "$CONFIG_DIR/config.json" ]]; then
+
+if [[ -f "$CONFIG_DIR/config.json" ]]; then
+  python3 - "$CONFIG_DIR/config.json" <<'PYEOF'
+import json, sys
+
+DEFAULTS = {
+    "renderer": "auto",
+    "markdown_extensions": ["extra", "sane_lists", "toc", "codehilite"],
+    "theme": "auto",
+    "refresh_ms": 250,
+    "sync_scroll": True,
+    "open_mode": "panel",
+    "panel_side": "bottom",
+    "allow_file_access": True,
+    "clear_on_non_markdown": True,
+}
+
+path = sys.argv[1]
+try:
+    with open(path, "r", encoding="utf-8") as fh:
+        data = json.load(fh)
+    if not isinstance(data, dict):
+        data = {}
+except Exception:
+    data = {}
+
+missing = [key for key in DEFAULTS if key not in data]
+data.update({key: value for key, value in DEFAULTS.items() if key not in data})
+with open(path, "w", encoding="utf-8") as fh:
+    json.dump(data, fh, indent=2)
+    fh.write("\n")
+if missing:
+    print("Added missing config keys: " + ", ".join(missing))
+PYEOF
+else
   mkdir -p "$CONFIG_DIR"
   cat > "$CONFIG_DIR/config.json" <<'EOF'
 {

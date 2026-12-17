@@ -54,6 +54,32 @@ def save_config(cfg):
         return False
 
 
+_LISTENERS = []
+
+
+def on_config_change(callback):
+    """Register a callback(cfg) fired whenever settings change at runtime."""
+    _LISTENERS.append(callback)
+    return callback
+
+
+def forget_config_change(callback):
+    try:
+        _LISTENERS.remove(callback)
+    except ValueError:
+        pass
+
+
+def notify_config_changed(cfg=None):
+    cfg = cfg if cfg is not None else load_config()
+    for callback in list(_LISTENERS):
+        try:
+            callback(cfg)
+        except Exception:
+            continue
+    return cfg
+
+
 def load_config():
     cfg = dict(DEFAULTS)
     path = config_path()

@@ -9,6 +9,7 @@ enabled; remote and already-inline sources are left untouched.
 
 import base64
 import re
+import sys
 from urllib.parse import unquote, urlparse
 from urllib.request import pathname2url
 
@@ -65,6 +66,7 @@ def inline_images(html, base_dir, allow_file_access=True):
     """Replace relative <img src> targets with data: URIs where possible."""
     if not allow_file_access or base_dir is None:
         return html
+    inlined = []
 
     def replace(match):
         src = match.group(1)
@@ -72,15 +74,26 @@ def inline_images(html, base_dir, allow_file_access=True):
             return match.group(0)
         candidate = _resolve(src, base_dir)
         if candidate is None or not candidate.is_file():
+            _log("image not found, left as-is: %s (looked next to %s)"
+                 % (src, base_dir))
             return match.group(0)
         uri = data_uri(candidate)
         if uri is None:
+            _log("image could not be read: %s" % candidate)
             return match.group(0)
+        inlined.append(src)
         return match.group(0).replace(
             'src="%s"' % src, 'src="%s"' % uri, 1)
 
-    return IMG_SRC_RE.sub(replace, html)
+    result = IMG_SRC_RE.sub(replace, html)
+    if inlined:
+        _log("inlined %d image(s): %s" % (len(inlined), ", ".join(inlined)))
+    return result
 
 
 def file_uri(path):
     return "file://" + pathname2url(str(path))
+
+
+def _log(message):
+    sys.stderr.write("markdown-preview: %s\n" % message)

@@ -287,13 +287,14 @@ def install():
         get_major_version=lambda: 48,
         get_minor_version=lambda: 1,
     )
+    peasgtk = _simple(Configurable=type("Configurable", (), {}))
 
     gi_mod = types.ModuleType("gi")
     gi_mod.require_version = lambda *a, **k: None
     repository = types.ModuleType("gi.repository")
     for name, mod in (("GObject", gobject), ("GLib", glib), ("Gio", gio),
                       ("Gtk", gtk), ("Gedit", gedit), ("Tepl", tepl),
-                      ("Gdk", gdk)):
+                      ("Gdk", gdk), ("PeasGtk", peasgtk)):
         setattr(repository, name, mod)
     gi_mod.repository = repository
 
