@@ -86,6 +86,7 @@ class ConfigTest(unittest.TestCase):
         self.assertEqual(cfg["theme"], "auto")
         self.assertEqual(cfg["panel_side"], "bottom")
         self.assertIs(cfg["allow_file_access"], True)
+        self.assertIs(cfg["clear_on_non_markdown"], True)
 
     def test_load_css_bundled(self):
         css = config.load_css("dark")

@@ -3,7 +3,8 @@
 import subprocess
 import tempfile
 from pathlib import Path
-from urllib.request import pathname2url
+from urllib.parse import urlparse
+from urllib.request import pathname2url, url2pathname
 
 import gi
 
@@ -35,6 +36,19 @@ def file_uri(path):
     return "file://" + pathname2url(str(path))
 
 
+PAGE_FILE_NAME = ".gedit-markdown-preview.html"
+
+
+def base_uri_dir(base_uri):
+    """The filesystem directory a file:// base URI points at, or None."""
+    if not base_uri or not base_uri.startswith("file://"):
+        return None
+    try:
+        return Path(url2pathname(urlparse(base_uri).path))
+    except Exception:
+        return None
+
+
 if WEBKIT is not None:
 
     class WebKitPreview(Gtk.Box):
@@ -43,6 +57,7 @@ if WEBKIT is not None:
         def __init__(self, config=None):
             super().__init__(orientation=Gtk.Orientation.VERTICAL)
             self._config = config or {}
+            self._last_page_path = None
             self.view = WebKit2.WebView()
             self._configure_settings()
             box_pack(self, self.view, expand=True)
@@ -67,7 +82,31 @@ if WEBKIT is not None:
                     pass
 
         def show_html(self, body_html, base_uri):
+            # load_html() gives the page an opaque origin, so file://
+            # subresources can stay blocked even with file access enabled.
+            # When allowed, load through a real file:// page inside the
+            # document's directory so relative images resolve naturally.
+            if self._config.get("allow_file_access", True):
+                directory = base_uri_dir(base_uri)
+                if directory is not None and directory.is_dir():
+                    try:
+                        page = directory / PAGE_FILE_NAME
+                        page.write_text(body_html, encoding="utf-8")
+                        self._last_page_path = page
+                        self.view.load_uri(file_uri(page))
+                        return
+                    except Exception:
+                        pass
             self.view.load_html(body_html, base_uri)
+
+        def cleanup(self):
+            if self._last_page_path is None:
+                return
+            try:
+                self._last_page_path.unlink()
+            except Exception:
+                pass
+            self._last_page_path = None
 
         def scroll_fraction(self):
             title = self.view.get_title() or ""

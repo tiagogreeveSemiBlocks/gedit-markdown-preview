@@ -6,7 +6,10 @@ wiring bugs that previously only surfaced in a real gedit are caught here.
 """
 
 import unittest
+from pathlib import Path
 from unittest import mock
+from urllib.parse import urlparse
+from urllib.request import url2pathname
 
 try:
     import gi  # noqa: F401
@@ -20,7 +23,16 @@ from markdown_preview.plugin import WindowHelper  # noqa: E402
 def rendered_html(widget):
     """The HTML the widget last displayed, whichever preview backend ran."""
     if hasattr(widget, "view"):
-        return widget.view.last_load[0]
+        view = widget.view
+        if view.last_load is None:
+            return ""
+        content, target = view.last_load
+        if content is not None:
+            return content
+        if target and target.startswith("file://"):
+            page = Path(url2pathname(urlparse(target).path))
+            return page.read_text(encoding="utf-8")
+        return ""
     return widget._path.read_text(encoding="utf-8")
 
 
@@ -191,6 +203,7 @@ class FakeWindow(FakeSignalEmitter):
         super().__init__()
         self._documents = documents
         self._tabs = [FakeTab(doc) for doc in documents]
+        self._active_tab = self._tabs[0] if self._tabs else None
         self._panel = panel
         self._side_panel = side_panel
         self.actions = {}
@@ -201,11 +214,15 @@ class FakeWindow(FakeSignalEmitter):
     def get_side_panel(self):
         return self._side_panel
 
+    def switch_tab(self, tab):
+        self._active_tab = tab
+        self.emit("active-tab-changed")
+
     def get_documents(self):
         return self._documents
 
     def get_active_tab(self):
-        return self._tabs[0] if self._tabs else None
+        return self._active_tab
 
     def get_active_document(self):
         tab = self.get_active_tab()
@@ -235,6 +252,7 @@ class FakeStartupWindow(FakeWindow):
 
     def open_tab(self, document):
         self._tabs = [FakeTab(document)]
+        self._active_tab = self._tabs[0]
         self.emit("active-tab-changed")
 
 
@@ -377,6 +395,22 @@ class PluginLifecycleTest(unittest.TestCase):
         helper = WindowHelper(window)
         self.assertEqual(helper._panel_side, "bottom")
         self.assertIs(helper._panel, panel)
+        helper.deactivate()
+
+    def test_switch_to_non_markdown_clears_preview(self):
+        md = FakeDocument("# Keep me\n")
+        txt = FakeDocument("plain text", path="/tmp/notes.txt")
+        window = FakeWindow([md, txt], FakeTeplPanel())
+        helper = WindowHelper(window)
+
+        widget = window._panel.items[0].widget
+        self.assertIn("<h1>Keep me</h1>", rendered_html(widget))
+
+        window.switch_tab(window._tabs[1])
+        self.assertNotIn("<h1>", rendered_html(widget))
+
+        window.switch_tab(window._tabs[0])
+        self.assertIn("<h1>Keep me</h1>", rendered_html(widget))
         helper.deactivate()
 
 

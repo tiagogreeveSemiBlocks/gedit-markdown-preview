@@ -79,6 +79,7 @@ Edit `~/.config/gedit/markdown-preview/config.json` (create it if missing):
 | `open_mode` | `panel` | Reserved for future use; panel is the only embedded mode |
 | `panel_side` | `bottom` or `side` | Which panel hosts the preview (restart gedit after changing) |
 | `allow_file_access` | boolean | Let the preview load local files (relative images, etc.). Set to `false` to forbid the preview from reading any file from disk; relative images then appear broken |
+| `clear_on_non_markdown` | boolean | Empty the preview when you switch to a non-Markdown tab (default `true`) |
 
 ## Extending
 
@@ -112,8 +113,12 @@ bundled themes in `markdown_preview/styles/`, so you can also override
 `default.css` or `dark.css` completely.
 
 The rendered page is a plain HTML document (`markdown_preview/renderers.py`:
-`PAGE_TEMPLATE`) with relative image URLs resolving against the document's
-directory, so themes and renderers can rely on standard CSS.
+`PAGE_TEMPLATE`). With `allow_file_access` on (the default), the page is
+loaded through a hidden `.gedit-markdown-preview.html` file inside the
+document's directory (WebKit only allows `file://` pages to load local
+subresources; the file is removed when the plugin deactivates), so relative
+image URLs resolve against the document's directory. Themes and renderers
+can rely on standard CSS.
 
 ## Development
 

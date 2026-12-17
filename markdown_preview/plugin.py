@@ -247,6 +247,14 @@ class WindowHelper(GObject.Object):
         self._connect_tab(tab)
         if _is_markdown_tab(tab):
             self.render_soon()
+        elif self.config.get("clear_on_non_markdown", True):
+            self._show_empty()
+
+    def _show_empty(self):
+        try:
+            self._widget.show_html(render_page("", self._resolve_css()), None)
+        except Exception:
+            traceback.print_exc(file=sys.stderr)
 
     def _connect_tab(self, tab):
         if tab is None or tab in self._connected_tabs:
@@ -444,6 +452,12 @@ class WindowHelper(GObject.Object):
 
     def deactivate(self):
         self._cancel_pending()
+        cleanup = getattr(self._widget, "cleanup", None)
+        if cleanup is not None:
+            try:
+                cleanup()
+            except Exception:
+                pass
         for handler in self._handlers:
             try:
                 self.window.disconnect(handler)
