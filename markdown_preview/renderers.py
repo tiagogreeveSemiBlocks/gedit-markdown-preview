@@ -19,10 +19,11 @@ def register_renderer(name):
     return decorator
 
 
-def get_renderer(config):
+def get_renderer(config, fmt="markdown"):
     name = config.get("renderer", "auto")
     if name in ("auto", ""):
-        name = "markdown" if "markdown" in RENDERERS else "fallback"
+        name = fmt if fmt in RENDERERS else (
+            "markdown" if "markdown" in RENDERERS else "fallback")
     cls = RENDERERS.get(name)
     if cls is None:
         cls = RENDERERS["fallback"]
@@ -221,3 +222,49 @@ if _HAS_MARKDOWN:
 
         def render(self, text):
             return self._convert(text)
+
+
+try:
+    import importlib.util as _docutils_util
+
+    _HAS_DOCUTILS = _docutils_util.find_spec("docutils") is not None
+except (ImportError, ValueError):
+    _HAS_DOCUTILS = False
+
+
+@register_renderer("rst")
+class RstRenderer:
+    """reStructuredText renderer built on docutils."""
+
+    NAME = "rst"
+
+    _NO_DOCUTILS = (
+        "<p><strong>docutils is not installed.</strong> Install "
+        "<code>python3-docutils</code> (or <code>pip install docutils</code>) "
+        "to preview reStructuredText documents.</p>"
+    )
+
+    def __init__(self, config=None):
+        self._publish = None
+        if _HAS_DOCUTILS:
+            import docutils.core
+
+            def _publish(text):
+                for writer in ("html5", "html4"):
+                    try:
+                        return docutils.core.publish_parts(
+                            text, writer_name=writer,
+                            settings_overrides={
+                                "input_encoding": "unicode",
+                                "halt_level": 5,
+                            })["html_body"]
+                    except Exception:
+                        continue
+                return self._NO_DOCUTILS
+
+            self._publish = _publish
+
+    def render(self, text):
+        if self._publish is None:
+            return self._NO_DOCUTILS
+        return self._publish(text)

@@ -25,6 +25,8 @@ if [[ -z "$PYTHON" ]]; then
 else
   "$PYTHON" -c "import markdown" 2>/dev/null \
     || echo "NOTE: python3-markdown not found; the fallback renderer will be used."
+  "$PYTHON" -c "import docutils" 2>/dev/null \
+    || echo "NOTE: python3-docutils not found; reStructuredText previews need it (sudo apt install python3-docutils)."
 fi
 
 if [[ "${1:-}" == "--system" ]]; then

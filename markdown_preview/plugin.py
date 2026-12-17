@@ -11,10 +11,11 @@ from .preview import WEBKIT, BrowserPreview, create_preview, file_uri
 from .renderers import get_renderer, render_page
 
 MARKDOWN_EXTS = (".md", ".markdown", ".mdown", ".mkd")
+RST_EXTS = (".rst", ".rest")
 ACTION_NAME = "markdown-preview-toggle"
 PREFS_ACTION_NAME = "markdown-preview-preferences"
 PANEL_ITEM_NAME = "markdown-preview"
-PLUGIN_VERSION = "1.1.0"
+PLUGIN_VERSION = "1.2.0"
 
 
 def _log(message):
@@ -47,7 +48,30 @@ def _doc_location(doc):
         return None
 
 
+def _tab_format(tab):
+    """Return the preview format of the tab's document: 'rst' or 'markdown'."""
+    if tab is None:
+        return "markdown"
+    doc = tab.get_document()
+    location = _doc_location(doc)
+    if location is not None:
+        try:
+            path = location.get_path()
+        except Exception:
+            path = None
+        if path and path.lower().endswith(RST_EXTS):
+            return "rst"
+    try:
+        lang = doc.get_language()
+    except Exception:
+        lang = None
+    if lang is not None and lang.get_id() in ("rst", "restructuredtext"):
+        return "rst"
+    return "markdown"
+
+
 def _is_markdown_tab(tab):
+    """True when the tab is previewable (Markdown or reStructuredText)."""
     if tab is None:
         return False
     doc = tab.get_document()
@@ -57,13 +81,15 @@ def _is_markdown_tab(tab):
             path = location.get_path()
         except Exception:
             path = None
-        if path and path.lower().endswith(MARKDOWN_EXTS):
+        if path and (path.lower().endswith(MARKDOWN_EXTS)
+                     or path.lower().endswith(RST_EXTS)):
             return True
     try:
         lang = doc.get_language()
     except Exception:
         lang = None
-    return lang is not None and lang.get_id() in ("markdown", "pandoc", "md")
+    return lang is not None and lang.get_id() in (
+        "markdown", "pandoc", "md", "rst", "restructuredtext")
 
 
 class WindowHelper(GObject.Object):
@@ -344,7 +370,7 @@ class WindowHelper(GObject.Object):
             return
         self.config = config.load_config()
         if not _is_markdown_tab(tab):
-            _log("active document is not Markdown; not rendering")
+            _log("active document is not Markdown or reStructuredText; not rendering")
             return
         try:
             self._render_tab(tab)
@@ -360,7 +386,7 @@ class WindowHelper(GObject.Object):
         except TypeError:
             text = doc.get_text(start, end)
 
-        renderer = get_renderer(self.config)
+        renderer = get_renderer(self.config, _tab_format(tab))
         try:
             body = renderer.render(text)
         except Exception:

@@ -1,7 +1,7 @@
 # Markdown Preview (gedit plugin)
 
-Live Markdown preview for gedit, written in Python. Toggle a bottom panel
-(Ctrl+Alt+M) that re-renders your document as you type.
+Live Markdown and reStructuredText preview for gedit, written in Python.
+Toggle a bottom panel (Ctrl+Alt+M) that re-renders your document as you type.
 
 ## Features
 
@@ -20,8 +20,10 @@ Live Markdown preview for gedit, written in Python. Toggle a bottom panel
 - Falls back to opening the rendered page in your browser when WebKit is
   unavailable
 - Pluggable renderers: the `python3-markdown` renderer by default, a
-  dependency-free fallback renderer when the package is missing, and user
-  renderers loaded from a config directory
+  docutils-based reStructuredText renderer for `.rst`/`.rest` files, a
+  dependency-free fallback renderer when `python3-markdown` is missing, and
+  user renderers loaded from a config directory. With `renderer: "auto"` the
+  format is picked from the file extension/language.
 - User CSS themes: override or add themes from a config directory
 
 ## Compatibility
@@ -46,7 +48,8 @@ on GTK4 builds. Without it the preview opens in your browser instead.
   wherever gedit runs
 - Optional: `python3-markdown` for the full Markdown renderer, plus
   `python3-pygments` for `codehilite` syntax colors. Without them the bundled
-  fallback renderer is used.
+  fallback renderer is used. `python3-docutils` is needed for reStructuredText
+  previews.
 
 ## Install
 
@@ -89,7 +92,7 @@ start:
 
 | Key | Values | Meaning |
 | --- | --- | --- |
-| `renderer` | `auto`, `markdown`, `fallback`, or any registered renderer name | Which renderer renders the document |
+| `renderer` | `auto`, `markdown`, `rst`, `fallback`, or any registered renderer name | Which renderer renders the document; `auto` picks by file type |
 | `markdown_extensions` | list of names | Extensions passed to `python3-markdown` |
 | `theme` | `auto`, `default`, `dark`, or a CSS file name | Preview stylesheet; `auto` follows gedit's dark preference |
 | `refresh_ms` | milliseconds | Debounce before re-rendering after an edit |

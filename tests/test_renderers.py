@@ -121,3 +121,59 @@ class ConfigTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RstRendererTest(unittest.TestCase):
+    def setUp(self):
+        from markdown_preview.renderers import RstRenderer
+        self.r = RstRenderer()
+
+    def test_docutils_available(self):
+        from markdown_preview.renderers import _HAS_DOCUTILS
+        self.assertTrue(_HAS_DOCUTILS)
+
+    def test_headings(self):
+        out = self.r.render("Title\n=====\n\nSection\n-------")
+        self.assertIn("<h1", out)
+        self.assertIn("Title", out)
+        self.assertIn("Section", out)
+
+    def test_emphasis_and_strong(self):
+        out = self.r.render("*it* and **bold**")
+        self.assertIn("<em>it</em>", out)
+        self.assertIn("<strong>bold</strong>", out)
+
+    def test_directive_code_block(self):
+        out = self.r.render(".. code-block:: python\n\n   print('hi')")
+        self.assertIn("print", out)
+
+    def test_system_message_on_warning_does_not_crash(self):
+        out = self.r.render("`bad reference`_")
+        self.assertIsInstance(out, str)
+
+    def test_no_docutils_message(self):
+        from markdown_preview.renderers import RstRenderer
+        r = RstRenderer()
+        r._publish = None
+        out = r.render("Title\n=====")
+        self.assertIn("docutils is not installed", out)
+
+    def test_get_renderer_auto_rst_format(self):
+        cfg = {"renderer": "auto"}
+        r = get_renderer(cfg, "rst")
+        self.assertEqual(r.NAME, "rst")
+
+    def test_get_renderer_auto_markdown_format(self):
+        cfg = {"renderer": "auto"}
+        r = get_renderer(cfg, "markdown")
+        self.assertIn(r.NAME, ("markdown", "fallback"))
+
+    def test_get_renderer_default_format_backward_compatible(self):
+        cfg = {"renderer": "auto"}
+        r = get_renderer(cfg)
+        self.assertIn(r.NAME, ("markdown", "fallback"))
+
+    def test_get_renderer_explicit_rst_overrides_format(self):
+        cfg = {"renderer": "rst"}
+        r = get_renderer(cfg, "markdown")
+        self.assertEqual(r.NAME, "rst")
