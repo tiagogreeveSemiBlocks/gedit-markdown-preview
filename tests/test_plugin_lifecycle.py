@@ -18,6 +18,7 @@ except ImportError:
     install()
 
 from markdown_preview import config  # noqa: E402
+from markdown_preview import renderers as renderers_mod  # noqa: E402
 from markdown_preview.plugin import WindowHelper  # noqa: E402
 
 
@@ -263,6 +264,15 @@ class PluginLifecycleTest(unittest.TestCase):
         patcher = mock.patch.object(preview_mod.subprocess, "Popen")
         patcher.start()
         self.addCleanup(patcher.stop)
+        # Rendered-HTML assertions are written against the fallback
+        # renderer; pin it so the tests do not depend on whether
+        # python3-markdown happens to be installed.
+        self._markdown_renderer = renderers_mod.RENDERERS.pop("markdown", None)
+        self.addCleanup(self._restore_markdown_renderer)
+
+    def _restore_markdown_renderer(self):
+        if self._markdown_renderer is not None:
+            renderers_mod.RENDERERS["markdown"] = self._markdown_renderer
 
     def test_tepl_panel_full_lifecycle(self):
         doc = FakeDocument()
