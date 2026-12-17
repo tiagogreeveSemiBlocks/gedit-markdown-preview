@@ -8,7 +8,11 @@ Live Markdown preview for gedit, written in Python. Toggle a bottom panel
 - Live preview in the bottom or side panel (WebKit2GTK, configurable via
   `panel_side`), re-rendered on every edit with debouncing
 - Local images (relative paths, SVG included) are inlined into the preview as
-  data URIs, so they render regardless of WebKit's file policy
+  data URIs, so they render regardless of WebKit's file policy; the document's
+  parent directories are also searched, so `docs/*.md` can reference diagrams
+  kept at the project root
+- Scroll position is restored after each re-render (applied when the page
+  finishes loading)
 - Preferences from inside gedit: gear button in the preview or Ctrl+Alt+P
 - Automatic light/dark theme matching gedit, or pick one in the config
 - Keeps your place in the preview across re-renders (scroll fraction is
