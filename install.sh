@@ -44,9 +44,31 @@ rm -rf "$PLUGIN_DIR/$PLUGIN_PKG"
 cp -r "$REPO_DIR/$PLUGIN_PKG" "$PLUGIN_DIR/$PLUGIN_PKG"
 cp "$REPO_DIR/$PLUGIN_FILE" "$PLUGIN_DIR/$PLUGIN_FILE"
 
+CONFIG_DIR="$HOME/.config/gedit/markdown-preview"
+if flatpak info org.gnome.gedit >/dev/null 2>&1; then
+  CONFIG_DIR="$HOME/.var/app/org.gnome.gedit/config/gedit/markdown-preview"
+fi
+if [[ ! -f "$CONFIG_DIR/config.json" ]]; then
+  mkdir -p "$CONFIG_DIR"
+  cat > "$CONFIG_DIR/config.json" <<'EOF'
+{
+  "renderer": "auto",
+  "markdown_extensions": ["extra", "sane_lists", "toc", "codehilite"],
+  "theme": "auto",
+  "refresh_ms": 250,
+  "sync_scroll": true,
+  "open_mode": "panel",
+  "panel_side": "bottom",
+  "allow_file_access": true,
+  "clear_on_non_markdown": true
+}
+EOF
+  echo "Created config: $CONFIG_DIR/config.json"
+fi
+
 echo "Installed to: $PLUGIN_DIR"
 echo
 echo "Next steps:"
 echo "  1. Restart gedit"
 echo "  2. Preferences -> Plugins -> enable 'Markdown Preview'"
-echo "  3. Open a .md file and press Ctrl+Alt+M"
+echo "  3. Open a .md file and press Ctrl+Alt+M (preview), Ctrl+Alt+P (settings)"

@@ -413,6 +413,23 @@ class PluginLifecycleTest(unittest.TestCase):
         self.assertIn("<h1>Keep me</h1>", rendered_html(widget))
         helper.deactivate()
 
+    def test_relative_images_are_inlined(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            diagrams = Path(tmp) / "diagrams"
+            diagrams.mkdir()
+            (diagrams / "fd.svg").write_bytes(b"<svg>diagram</svg>")
+            doc = FakeDocument(
+                "# Doc\n\n![D](diagrams/fd.svg)\n", path=str(Path(tmp) / "t.md"))
+            window = FakeWindow([doc], FakeTeplPanel())
+            helper = WindowHelper(window)
+
+            widget = window._panel.items[0].widget
+            html = rendered_html(widget)
+            self.assertIn("data:image/svg+xml;base64,", html)
+            self.assertNotIn('src="diagrams/fd.svg"', html)
+            helper.deactivate()
+
 
 if __name__ == "__main__":
     unittest.main()

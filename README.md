@@ -7,6 +7,9 @@ Live Markdown preview for gedit, written in Python. Toggle a bottom panel
 
 - Live preview in the bottom or side panel (WebKit2GTK, configurable via
   `panel_side`), re-rendered on every edit with debouncing
+- Local images (relative paths, SVG included) are inlined into the preview as
+  data URIs, so they render regardless of WebKit's file policy
+- Preferences from inside gedit: gear button in the preview or Ctrl+Alt+P
 - Automatic light/dark theme matching gedit, or pick one in the config
 - Keeps your place in the preview across re-renders (scroll fraction is
   preserved)
@@ -52,9 +55,19 @@ on GTK4 builds. Without it the preview opens in your browser instead.
 Then restart gedit, enable *Markdown Preview* under
 **Preferences -> Plugins**, open a `.md` file and press **Ctrl+Alt+M**.
 
+## Preferences
+
+Open the plugin's preferences dialog from inside gedit: click the gear button
+at the top of the preview, or press **Ctrl+Alt+P**. It covers the common
+settings (`panel_side`, `allow_file_access`, `clear_on_non_markdown`,
+`sync_scroll`, `theme`, `refresh_ms`) and writes them to the config file;
+panel changes take effect after restarting gedit.
+
 ## Configuration
 
-Edit `~/.config/gedit/markdown-preview/config.json` (create it if missing):
+Edit `~/.config/gedit/markdown-preview/config.json`. The installer creates it
+with the defaults if it does not exist; the plugin also creates it on first
+start:
 
 ```json
 {
@@ -113,12 +126,11 @@ bundled themes in `markdown_preview/styles/`, so you can also override
 `default.css` or `dark.css` completely.
 
 The rendered page is a plain HTML document (`markdown_preview/renderers.py`:
-`PAGE_TEMPLATE`). With `allow_file_access` on (the default), the page is
-loaded through a hidden `.gedit-markdown-preview.html` file inside the
-document's directory (WebKit only allows `file://` pages to load local
-subresources; the file is removed when the plugin deactivates), so relative
-image URLs resolve against the document's directory. Themes and renderers
-can rely on standard CSS.
+`PAGE_TEMPLATE`). With `allow_file_access` on (the default), images
+referenced with relative paths are read from the document's directory and
+inlined as base64 `data:` URIs (`markdown_preview/images.py`), so they render
+regardless of WebKit's local-file policy. Themes and renderers can rely on
+standard CSS.
 
 ## Development
 
@@ -131,6 +143,8 @@ The plugin code is split so the GTK layer is thin:
 - `markdown_preview/renderers.py` — pure-Python rendering and the
   `@register_renderer` extension point
 - `markdown_preview/config.py` — config file, user renderer/theme loading
+- `markdown_preview/images.py` — local image inlining as data URIs
+- `markdown_preview/preferences.py` — the preferences dialog
 - `markdown_preview/preview.py` — WebKit panel and the browser fallback
 - `markdown_preview/plugin.py` — gedit window activatable, signals, panel
 
