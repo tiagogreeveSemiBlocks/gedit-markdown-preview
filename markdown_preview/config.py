@@ -13,6 +13,8 @@ DEFAULTS = {
     "refresh_ms": 250,
     "sync_scroll": True,
     "open_mode": "panel",
+    "panel_side": "bottom",
+    "allow_file_access": True,
 }
 
 

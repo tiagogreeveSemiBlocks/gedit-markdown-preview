@@ -31,6 +31,13 @@ class WebKitPreviewTest(unittest.TestCase):
         self.assertTrue(applied.get("set_enable_universal_access_from_file_urls"))
         self.assertTrue(applied.get("set_enable_javascript"))
 
+    def test_file_access_can_be_disabled(self):
+        preview, _ = preview_mod.create_preview({"allow_file_access": False})
+        applied = preview.view.settings.applied
+        self.assertNotIn("set_enable_file_access_from_file_urls", applied)
+        self.assertNotIn("set_enable_universal_access_from_file_urls", applied)
+        self.assertTrue(applied.get("set_enable_javascript"))
+
     def test_show_html_loads_with_base_uri(self):
         preview, _ = preview_mod.create_preview()
         preview.show_html("<p>hi</p>", "file:///tmp/doc-dir")

@@ -187,15 +187,19 @@ class FakeDumbPanel(FakeSignalEmitter):
 
 
 class FakeWindow(FakeSignalEmitter):
-    def __init__(self, documents, panel):
+    def __init__(self, documents, panel, side_panel=None):
         super().__init__()
         self._documents = documents
         self._tabs = [FakeTab(doc) for doc in documents]
         self._panel = panel
+        self._side_panel = side_panel
         self.actions = {}
 
     def get_bottom_panel(self):
         return self._panel
+
+    def get_side_panel(self):
+        return self._side_panel
 
     def get_documents(self):
         return self._documents
@@ -347,6 +351,32 @@ class PluginLifecycleTest(unittest.TestCase):
         window = FakeWindow([FakeDocument()], FakeTeplPanel())
         helper = WindowHelper(window)
         self.assertIn("markdown-preview-toggle", window.actions)
+        helper.deactivate()
+
+    def test_side_panel_setting_uses_side_panel(self):
+        panel = FakeTeplPanel()
+        window = FakeWindow([FakeDocument()], FakeTeplPanel(),
+                            side_panel=panel)
+        helper = WindowHelper(window, {"panel_side": "side"})
+        self.assertEqual(helper._panel_side, "side")
+        self.assertIs(helper._panel, panel)
+        self.assertEqual(len(panel.items), 1)
+        helper.deactivate()
+
+    def test_side_panel_setting_falls_back_to_bottom(self):
+        window = FakeWindow([FakeDocument()], FakeTeplPanel())
+        helper = WindowHelper(window, {"panel_side": "side"})
+        self.assertEqual(helper._panel_side, "bottom")
+        self.assertEqual(len(window._panel.items), 1)
+        helper.deactivate()
+
+    def test_bottom_panel_is_default(self):
+        panel = FakeTeplPanel()
+        window = FakeWindow([FakeDocument()], panel,
+                            side_panel=FakeTeplPanel())
+        helper = WindowHelper(window)
+        self.assertEqual(helper._panel_side, "bottom")
+        self.assertIs(helper._panel, panel)
         helper.deactivate()
 
 

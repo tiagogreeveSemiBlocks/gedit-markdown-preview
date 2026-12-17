@@ -40,8 +40,9 @@ if WEBKIT is not None:
     class WebKitPreview(Gtk.Box):
         """Embedded preview using WebKitGTK."""
 
-        def __init__(self):
+        def __init__(self, config=None):
             super().__init__(orientation=Gtk.Orientation.VERTICAL)
+            self._config = config or {}
             self.view = WebKit2.WebView()
             self._configure_settings()
             box_pack(self, self.view, expand=True)
@@ -53,11 +54,13 @@ if WEBKIT is not None:
                 settings = self.view.get_settings()
             except Exception:
                 return
-            for setter, value in (
-                ("set_enable_javascript", True),
-                ("set_enable_file_access_from_file_urls", True),
-                ("set_enable_universal_access_from_file_urls", True),
-            ):
+            options = [("set_enable_javascript", True)]
+            if self._config.get("allow_file_access", True):
+                options += [
+                    ("set_enable_file_access_from_file_urls", True),
+                    ("set_enable_universal_access_from_file_urls", True),
+                ]
+            for setter, value in options:
                 try:
                     getattr(settings, setter)(value)
                 except Exception:
@@ -127,7 +130,7 @@ class BrowserPreview(Gtk.Box):
         pass
 
 
-def create_preview():
+def create_preview(config=None):
     if WEBKIT is not None:
-        return WebKitPreview(), True
+        return WebKitPreview(config), True
     return BrowserPreview(), False
