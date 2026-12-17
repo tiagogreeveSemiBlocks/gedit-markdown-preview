@@ -82,6 +82,10 @@ if __name__ == "__main__":
 
 
 class ImageSuggestionsTest(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+
     def test_missing_image_logs_close_match(self):
         import io
         import contextlib
