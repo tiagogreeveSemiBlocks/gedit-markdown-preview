@@ -28,6 +28,19 @@ def config_dir():
     return Path(xdg) / "gedit" / PLUGIN_NAME
 
 
+def cache_dir():
+    """Directory for plugin-generated files (rendered preview pages).
+
+    Kept out of the document's directory so the rendered page never shows
+    up in the user's git status.
+    """
+    override = os.environ.get("MARKDOWN_PREVIEW_CACHE_DIR")
+    if override:
+        return Path(override)
+    xdg = os.environ.get("XDG_CACHE_HOME", str(Path.home() / ".cache"))
+    return Path(xdg) / "gedit" / PLUGIN_NAME
+
+
 def user_renderers_dir():
     return config_dir() / "renderers"
 

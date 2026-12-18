@@ -15,7 +15,7 @@ RST_EXTS = (".rst", ".rest")
 ACTION_NAME = "markdown-preview-toggle"
 PREFS_ACTION_NAME = "markdown-preview-preferences"
 PANEL_ITEM_NAME = "markdown-preview"
-PLUGIN_VERSION = "1.3.0"
+PLUGIN_VERSION = "1.3.1"
 
 
 def _log(message):

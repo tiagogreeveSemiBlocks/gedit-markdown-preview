@@ -1,6 +1,7 @@
 """Tests for the WebKit preview widget (file access for local images)."""
 
 import importlib
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -48,17 +49,66 @@ class WebKitPreviewTest(unittest.TestCase):
         self.assertEqual(base_uri, "file:///tmp/doc-dir")
 
     def test_show_html_loads_page_file_for_local_base(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory() as cache, \
+                tempfile.TemporaryDirectory() as doc:
+            old = os.environ.get("MARKDOWN_PREVIEW_CACHE_DIR")
+            os.environ["MARKDOWN_PREVIEW_CACHE_DIR"] = cache
+            self.addCleanup(self._restore_cache_dir, old)
             preview, _ = preview_mod.create_preview()
-            preview.show_html("<p>local</p>", preview_mod.file_uri(tmp))
+            preview.show_html("<p>local</p>", preview_mod.file_uri(doc))
             content, target = preview.view.last_load
             self.assertIsNone(content)
-            expected = Path(tmp) / preview_mod.PAGE_FILE_NAME
+            expected = Path(cache) / preview_mod.PAGE_FILE_NAME
             self.assertEqual(target, preview_mod.file_uri(expected))
             self.assertIn("<p>local</p>",
                           expected.read_text(encoding="utf-8"))
             preview.cleanup()
             self.assertFalse(expected.exists())
+
+    def _restore_cache_dir(self, old):
+        if old is None:
+            os.environ.pop("MARKDOWN_PREVIEW_CACHE_DIR", None)
+        else:
+            os.environ["MARKDOWN_PREVIEW_CACHE_DIR"] = old
+
+    def test_page_file_never_lands_in_the_document_directory(self):
+        with tempfile.TemporaryDirectory() as cache, \
+                tempfile.TemporaryDirectory() as doc:
+            old = os.environ.get("MARKDOWN_PREVIEW_CACHE_DIR")
+            os.environ["MARKDOWN_PREVIEW_CACHE_DIR"] = cache
+            self.addCleanup(self._restore_cache_dir, old)
+            preview, _ = preview_mod.create_preview()
+            preview.show_html("<p>x</p>", preview_mod.file_uri(doc))
+            self.assertFalse(
+                (Path(doc) / preview_mod.PAGE_FILE_NAME).exists())
+            self.assertTrue(
+                (Path(cache) / preview_mod.PAGE_FILE_NAME).exists())
+
+    def test_relative_refs_are_absolutized(self):
+        with tempfile.TemporaryDirectory() as cache, \
+                tempfile.TemporaryDirectory() as doc:
+            old = os.environ.get("MARKDOWN_PREVIEW_CACHE_DIR")
+            os.environ["MARKDOWN_PREVIEW_CACHE_DIR"] = cache
+            self.addCleanup(self._restore_cache_dir, old)
+            preview, _ = preview_mod.create_preview()
+            html = ('<img src="diagrams/x.svg">'
+                    '<a href="other.md">next</a>'
+                    '<a href="#section">jump</a>'
+                    '<img src="data:image/png;base64,AAA">'
+                    '<a href="https://example.com">web</a>')
+            preview.show_html(html, preview_mod.file_uri(doc))
+            content, _target = preview.view.last_load
+            page = Path(cache) / preview_mod.PAGE_FILE_NAME
+            written = page.read_text(encoding="utf-8")
+            self.assertIn('src="%s"'
+                          % preview_mod.file_uri(Path(doc) / "diagrams/x.svg"),
+                          written)
+            self.assertIn('href="%s"'
+                          % preview_mod.file_uri(Path(doc) / "other.md"),
+                          written)
+            self.assertIn('href="#section"', written)
+            self.assertIn('src="data:image/png;base64,AAA"', written)
+            self.assertIn('href="https://example.com"', written)
 
     def test_load_html_fallback_when_file_access_disabled(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -135,10 +135,14 @@ bundled themes in `markdown_preview/styles/`, so you can also override
 `default.css` or `dark.css` completely.
 
 The rendered page is a plain HTML document (`markdown_preview/renderers.py`:
-`PAGE_TEMPLATE`). With `allow_file_access` on (the default), images
-referenced with relative paths are read from the document's directory and
-inlined as base64 `data:` URIs (`markdown_preview/images.py`), so they render
-regardless of WebKit's local-file policy. Themes and renderers can rely on
+`PAGE_TEMPLATE`) written to the plugin's cache directory
+(`$XDG_CACHE_HOME/gedit/markdown-preview/`, override with
+`MARKDOWN_PREVIEW_CACHE_DIR`) — never the document's directory, so it does
+not show up in `git status`. With `allow_file_access` on (the default),
+images referenced with relative paths are read from the document's directory
+(and up to three parent directories) and inlined as base64 `data:` URIs
+(`markdown_preview/images.py`); references that cannot be inlined are
+rewritten to absolute `file://` URIs. Themes and renderers can rely on
 standard CSS.
 
 ## Development

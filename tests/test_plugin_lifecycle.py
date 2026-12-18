@@ -20,6 +20,7 @@ except ImportError:
     install()
 
 from markdown_preview import config  # noqa: E402
+from markdown_preview import preview as preview_mod  # noqa: E402
 from markdown_preview import renderers as renderers_mod  # noqa: E402
 from markdown_preview.plugin import WindowHelper  # noqa: E402
 
@@ -569,4 +570,48 @@ class ManualRenderModeTest(unittest.TestCase):
         doc.set_text("# Loaded doc\n")
         doc.emit("loaded")
         self.assertIn("Loaded doc", rendered_html(widget))
+        helper.deactivate()
+
+
+class CachePageLocationTest(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self._old = os.environ.get("MARKDOWN_PREVIEW_CACHE_DIR")
+        os.environ["MARKDOWN_PREVIEW_CACHE_DIR"] = str(
+            Path(self._tmp.name) / "cache")
+        self.addCleanup(self._restore_cache_env)
+        self._markdown_renderer = renderers_mod.RENDERERS.pop("markdown", None)
+        self.addCleanup(self._restore_markdown_renderer)
+
+    def _restore_cache_env(self):
+        if self._old is None:
+            os.environ.pop("MARKDOWN_PREVIEW_CACHE_DIR", None)
+        else:
+            os.environ["MARKDOWN_PREVIEW_CACHE_DIR"] = self._old
+
+    def _restore_markdown_renderer(self):
+        if self._markdown_renderer is not None:
+            renderers_mod.RENDERERS["markdown"] = self._markdown_renderer
+
+    def test_render_leaves_document_directory_clean(self):
+        doc_dir = Path(self._tmp.name) / "docs"
+        (doc_dir / "sub").mkdir(parents=True)
+        (doc_dir / "sub" / "pic.svg").write_text("<svg/>")
+        doc = FakeDocument(
+            "# Hello\n\n![pic](sub/pic.svg)\n",
+            path=str(doc_dir / "test.md"))
+        window = FakeWindow([doc], FakeTeplPanel())
+        helper = WindowHelper(window)
+
+        helper.render()
+        widget = window._panel.items[0].widget
+        html = rendered_html(widget)
+        self.assertIn("<h1>Hello</h1>", html)
+        self.assertIn("data:image/svg+xml", html)
+        leftovers = [p.name for p in doc_dir.rglob("*")]
+        self.assertNotIn(preview_mod.PAGE_FILE_NAME, leftovers)
+        self.assertTrue(
+            (Path(self._tmp.name) / "cache"
+             / preview_mod.PAGE_FILE_NAME).exists())
         helper.deactivate()

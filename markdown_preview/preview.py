@@ -1,14 +1,16 @@
 """Preview widgets: embedded WebKit panel with a browser fallback."""
 
+import re
 import subprocess
 import tempfile
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 from urllib.request import url2pathname
 
 import gi
 
 from .compat import GLib, GTK4, Gtk, box_pack, show_all
+from . import config
 from .images import file_uri
 
 if GTK4:
@@ -34,6 +36,40 @@ else:
 
 
 PAGE_FILE_NAME = ".gedit-markdown-preview.html"
+
+
+def cache_page_path():
+    """Where the rendered page is written: the plugin's cache directory."""
+    return config.cache_dir() / PAGE_FILE_NAME
+
+
+_REL_REF_RE = re.compile(r'\b(src|href)="([^"]+)"', re.IGNORECASE)
+
+
+def _is_remote_ref(value):
+    if value.startswith("//"):
+        return True
+    return urlparse(value).scheme not in ("", "file")
+
+
+def absolutize_refs(html, directory):
+    """Rewrite relative src/href targets to absolute file:// URIs.
+
+    The rendered page lives in the plugin's cache directory, not next to
+    the document, so references that were not inlined (images the resolver
+    could not find, links to sibling documents) must be pointed back at
+    the document's directory explicitly.
+    """
+    if directory is None:
+        return html
+
+    def replace(match):
+        attr, value = match.group(1), match.group(2)
+        if value.startswith(("#", "/")) or _is_remote_ref(value):
+            return match.group(0)
+        return '%s="%s"' % (attr, file_uri(directory / unquote(value)))
+
+    return _REL_REF_RE.sub(replace, html)
 
 
 def base_uri_dir(base_uri):
@@ -132,16 +168,21 @@ if WEBKIT is not None:
                     pass
 
         def show_html(self, body_html, base_uri):
-            # load_html() gives the page an opaque origin, so file://
-            # subresources can stay blocked even with file access enabled.
-            # When allowed, load through a real file:// page inside the
-            # document's directory so relative images resolve naturally.
+            # The rendered page is written to the plugin's cache directory
+            # (never the document's directory, where it would pollute the
+            # user's git status) and loaded through a real file:// URL so
+            # WebKit's file-access settings apply. References that were
+            # not inlined are rewritten to absolute file:// URIs because
+            # the page no longer sits next to the document.
             if self._config.get("allow_file_access", True):
                 directory = base_uri_dir(base_uri)
                 if directory is not None and directory.is_dir():
                     try:
-                        page = directory / PAGE_FILE_NAME
-                        page.write_text(body_html, encoding="utf-8")
+                        page = cache_page_path()
+                        page.parent.mkdir(parents=True, exist_ok=True)
+                        page.write_text(
+                            absolutize_refs(body_html, directory),
+                            encoding="utf-8")
                         self._last_page_path = page
                         self.view.load_uri(file_uri(page))
                         return
