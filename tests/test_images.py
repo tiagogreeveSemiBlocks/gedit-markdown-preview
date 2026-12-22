@@ -92,11 +92,11 @@ class ImageSuggestionsTest(unittest.TestCase):
         base = Path(self._tmp.name) / "docs"
         base.mkdir()
         (base / "diagrams").mkdir()
-        (base / "diagrams" / "fd-multimode-lock.drawio.svg").write_bytes(b"x")
-        html = '<img src="diagrams/fd_multimode_locking.drawio.svg">'
+        (base / "diagrams" / "flow-diagram-v2.drawio.svg").write_bytes(b"x")
+        html = '<img src="diagrams/flow_diagram.drawio.svg">'
         err = io.StringIO()
         with contextlib.redirect_stderr(err):
             result = inline_images(html, base)
         self.assertEqual(result, html)
-        self.assertIn("did you mean: diagrams/fd-multimode-lock.drawio.svg",
+        self.assertIn("did you mean: diagrams/flow-diagram-v2.drawio.svg",
                       err.getvalue())
