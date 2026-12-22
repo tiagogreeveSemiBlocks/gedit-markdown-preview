@@ -1,5 +1,6 @@
 """Window activatable wiring: panel, actions, debounced re-render."""
 
+import inspect
 import sys
 import traceback
 
@@ -15,7 +16,7 @@ RST_EXTS = (".rst", ".rest")
 ACTION_NAME = "markdown-preview-toggle"
 PREFS_ACTION_NAME = "markdown-preview-preferences"
 PANEL_ITEM_NAME = "markdown-preview"
-PLUGIN_VERSION = "1.4.0"
+PLUGIN_VERSION = "1.4.1"
 
 
 def _log(message):
@@ -68,6 +69,15 @@ def _tab_format(tab):
     if lang is not None and lang.get_id() in ("rst", "restructuredtext"):
         return "rst"
     return "markdown"
+
+
+def _accepts_source_path(renderer):
+    """Whether renderer.render takes a source_path kwarg (rst does)."""
+    try:
+        params = inspect.signature(renderer.render).parameters
+    except (TypeError, ValueError):
+        return False
+    return "source_path" in params
 
 
 def _is_markdown_tab(tab):
@@ -398,9 +408,20 @@ class WindowHelper(GObject.Object):
         except TypeError:
             text = doc.get_text(start, end)
 
+        doc_path = None
+        location = _doc_location(doc)
+        if location is not None:
+            try:
+                doc_path = location.get_path()
+            except Exception:
+                doc_path = None
+
         renderer = get_renderer(self.config, _tab_format(tab))
         try:
-            body = renderer.render(text)
+            if doc_path and _accepts_source_path(renderer):
+                body = renderer.render(text, source_path=doc_path)
+            else:
+                body = renderer.render(text)
         except Exception:
             body = "<p><strong>Renderer error.</strong> See the console output "
             body += "or switch <code>renderer</code> to <code>fallback</code> "
@@ -410,16 +431,10 @@ class WindowHelper(GObject.Object):
         page = render_page(body, css)
         base_uri = None
         doc_dir = None
-        location = _doc_location(doc)
-        if location is not None:
-            try:
-                path = location.get_path()
-            except Exception:
-                path = None
-            if path:
-                from pathlib import Path as _Path
-                doc_dir = _Path(path).parent
-                base_uri = file_uri(doc_dir)
+        if doc_path:
+            from pathlib import Path as _Path
+            doc_dir = _Path(doc_path).parent
+            base_uri = file_uri(doc_dir)
 
         if doc_dir is not None:
             page = inline_images(

@@ -615,3 +615,43 @@ class CachePageLocationTest(unittest.TestCase):
             (Path(self._tmp.name) / "cache"
              / preview_mod.PAGE_FILE_NAME).exists())
         helper.deactivate()
+
+
+class RstIncludeTest(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self._old = os.environ.get("MARKDOWN_PREVIEW_CACHE_DIR")
+        os.environ["MARKDOWN_PREVIEW_CACHE_DIR"] = str(
+            Path(self._tmp.name) / "cache")
+        self.addCleanup(self._restore_cache_env)
+        self._markdown_renderer = renderers_mod.RENDERERS.pop("markdown", None)
+        self.addCleanup(self._restore_markdown_renderer)
+        from markdown_preview import renderers as rm
+        if not rm._HAS_DOCUTILS:
+            self.skipTest("docutils not installed")
+
+    def _restore_cache_env(self):
+        if self._old is None:
+            os.environ.pop("MARKDOWN_PREVIEW_CACHE_DIR", None)
+        else:
+            os.environ["MARKDOWN_PREVIEW_CACHE_DIR"] = self._old
+
+    def _restore_markdown_renderer(self):
+        if self._markdown_renderer is not None:
+            renderers_mod.RENDERERS["markdown"] = self._markdown_renderer
+
+    def test_rst_include_resolves_against_document_path(self):
+        doc_dir = Path(self._tmp.name) / "docs"
+        doc_dir.mkdir()
+        (doc_dir / "part.txt").write_text("included body")
+        doc = FakeDocument(
+            ".. include:: part.txt\n",
+            path=str(doc_dir / "main.rst"))
+        window = FakeWindow([doc], FakeTeplPanel())
+        helper = WindowHelper(window)
+
+        helper.render()
+        html = rendered_html(window._panel.items[0].widget)
+        self.assertIn("included body", html)
+        helper.deactivate()

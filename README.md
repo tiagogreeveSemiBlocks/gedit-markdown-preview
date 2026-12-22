@@ -26,6 +26,14 @@ Toggle a bottom panel (Ctrl+Alt+M) that re-renders your document as you type.
   format is picked from the file extension/language.
 - User CSS themes: override or add themes from a config directory
 
+## reStructuredText directives
+
+All standard docutils directives (admonitions, tables, figures, `contents`,
+`sectnum`, `code`, `math`, `include`, ...) are supported through docutils'
+HTML writer. `.. include::` and relative paths resolve against the
+document's own location. Directive errors appear inline as system messages
+in the preview.
+
 ## Math in reStructuredText
 
 `:math:` roles and `.. math::` directives are converted to MathML by

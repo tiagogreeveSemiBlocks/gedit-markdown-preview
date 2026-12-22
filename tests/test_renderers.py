@@ -204,3 +204,28 @@ class MathJaxInjectionTest(unittest.TestCase):
         self.assertIn("<mfrac>", body)
         page = render_page(body, "")
         self.assertIn("tex-mml-svg.js", page)
+
+
+class RstIncludeTest(unittest.TestCase):
+    def setUp(self):
+        import tempfile
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        from pathlib import Path
+        self.doc = Path(self._tmp.name) / "doc.rst"
+        (Path(self._tmp.name) / "part.txt").write_text("included body")
+        from markdown_preview import renderers as rm
+        if not rm._HAS_DOCUTILS:
+            self.skipTest("docutils not installed")
+
+    def test_include_resolves_relative_to_source_path(self):
+        from markdown_preview.renderers import RstRenderer
+        body = RstRenderer().render(
+            ".. include:: part.txt\n", source_path=str(self.doc))
+        self.assertIn("included body", body)
+        self.assertNotIn("system-message", body)
+
+    def test_include_without_source_path_reports_error_inline(self):
+        from markdown_preview.renderers import RstRenderer
+        body = RstRenderer().render(".. include:: part.txt\n")
+        self.assertIn("system-message", body)

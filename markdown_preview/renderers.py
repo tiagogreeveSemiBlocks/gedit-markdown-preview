@@ -271,13 +271,16 @@ class RstRenderer:
         if _HAS_DOCUTILS:
             import docutils.core
 
-            def _publish(text):
+            def _publish(text, source_path=None):
                 for writer in ("html5", "html4"):
                     try:
                         return docutils.core.publish_parts(
-                            text, writer_name=writer,
+                            text, writer_name=writer, source_path=source_path,
                             settings_overrides={
-                                "input_encoding": "unicode",
+                                # The input string is already decoded; utf-8
+                                # still applies to files the include directive
+                                # opens ("unicode" here breaks them).
+                                "input_encoding": "utf-8",
                                 "halt_level": 5,
                             })["html_body"]
                     except Exception:
@@ -286,7 +289,8 @@ class RstRenderer:
 
             self._publish = _publish
 
-    def render(self, text):
+    def render(self, text, source_path=None):
+        """Render rst text; source_path enables include/relative paths."""
         if self._publish is None:
             return self._NO_DOCUTILS
-        return self._publish(text)
+        return self._publish(text, source_path)
