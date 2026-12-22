@@ -202,6 +202,12 @@ class MathJaxInjectionTest(unittest.TestCase):
         self.assertTrue(script.endswith("</script>"))
         self.assertIn("MathJax", script)
 
+    def test_inline_script_fixes_docutils_problematic_math(self):
+        script = mathjax_inline_script()
+        self.assertIn(".math.problematic", script)
+        self.assertIn("begin", script)
+        self.assertIn("^", script)
+
 
 class RstIncludeTest(unittest.TestCase):
     def setUp(self):

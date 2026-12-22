@@ -69,6 +69,37 @@ MATHJAX_PLACEHOLDER = "<!--markdown-preview-mathjax-->"
 _MATHJAX_SOURCE = None
 _MATHJAX_RESOLVED = False
 
+# docutils' LaTeX->MathML converter is limited: unsupported environments
+# (equation*, align, ...) and unicode characters (°, µ, ...) make it dump
+# the raw LaTeX into elements with class "math problematic". Hand those to
+# MathJax's full TeX parser instead: strip the environment wrappers it does
+# not need, map common unicode to LaTeX idioms, and re-add the math
+# delimiters MathJax scans for. Runs before MathJax startup; PRE elements
+# become DIVs because the TeX scanner skips <pre> content.
+_MATHJAX_FIXUP_JS = """
+(function () {
+  var ENV = '\\\\begin\\\\{[A-Za-z]+\\\\*?\\\\}|\\\\end\\\\{[A-Za-z]+\\\\*?\\\\}';
+  var TEXT = [[/\u00b0/g, '^\\\\\\\\circ'], [/\u00b5/g, '\\\\\\\\mu '],
+              [/\u00d7/g, '\\\\\\\\times '], [/\u2212/g, '-']];
+  var nodes = document.querySelectorAll('.math.problematic');
+  for (var i = 0; i < nodes.length; i++) {
+    var el = nodes[i];
+    var tex = el.textContent || '';
+    tex = tex.replace(new RegExp(ENV, 'g'), '');
+    for (var j = 0; j < TEXT.length; j++) {
+      tex = tex.replace(TEXT[j][0], TEXT[j][1]);
+    }
+    tex = tex.trim();
+    if (!tex) { el.parentNode.removeChild(el); continue; }
+    var display = el.tagName !== 'SPAN';
+    var out = document.createElement(display ? 'div' : 'span');
+    out.className = 'math';
+    out.textContent = display ? '$$' + tex + '$$' : '\\\\(' + tex + '\\\\)';
+    el.parentNode.replaceChild(out, el);
+  }
+})();
+"""
+
 
 def _log(message):
     import sys
@@ -105,7 +136,9 @@ def mathjax_inline_script():
         except OSError:
             source = None
         if source is not None:
-            _MATHJAX_SOURCE = "<script>%s</script>" % source
+            _MATHJAX_SOURCE = (
+                "<script>%s</script>\n<script>%s</script>"
+                % (_MATHJAX_FIXUP_JS.strip(), source))
             _log("math detected; inlining bundled MathJax (%d KB)"
                  % (len(source) // 1024))
     return _MATHJAX_SOURCE
