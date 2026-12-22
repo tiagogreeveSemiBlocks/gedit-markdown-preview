@@ -142,3 +142,25 @@ class WebKitPreviewTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_mathjax_placeholder_replaced_with_inline_script(self):
+        from markdown_preview.renderers import (
+            MATHJAX_PLACEHOLDER, render_page,
+        )
+        with tempfile.TemporaryDirectory() as cache, \
+                tempfile.TemporaryDirectory() as doc:
+            old = os.environ.get("MARKDOWN_PREVIEW_CACHE_DIR")
+            os.environ["MARKDOWN_PREVIEW_CACHE_DIR"] = cache
+            self.addCleanup(self._restore_cache_dir, old)
+            mathml = ('<math xmlns="http://www.w3.org/1998/Math/MathML">'
+                      '<mfrac><mi>a</mi><mi>b</mi></mfrac></math>')
+            preview, _ = preview_mod.create_preview()
+            preview.show_html(
+                render_page("<p>" + mathml + "</p>", ""),
+                preview_mod.file_uri(doc))
+            written = (Path(cache) / preview_mod.PAGE_FILE_NAME).read_text(
+                encoding="utf-8")
+            self.assertNotIn(MATHJAX_PLACEHOLDER, written)
+            self.assertIn("MathJax", written)
+            self.assertNotIn("<script src=", written)
+            self.assertNotIn("https://www.mathjax.org", written)

@@ -12,6 +12,7 @@ import gi
 from .compat import GLib, GTK4, Gtk, box_pack, show_all
 from . import config
 from .images import file_uri
+from .renderers import MATHJAX_PLACEHOLDER, mathjax_inline_script
 
 if GTK4:
     WEBKIT = None
@@ -183,7 +184,10 @@ if WEBKIT is not None:
             # WebKit's file-access settings apply. References that were
             # not inlined are rewritten to absolute file:// URIs because
             # the page no longer sits next to the document. Leftovers from
-            # older versions are removed while we are at it.
+            # older versions are removed while we are at it. The MathJax
+            # placeholder is replaced last, after reference rewriting,
+            # with the script inlined: an inline script needs no file
+            # access, so WebKit's file policy cannot block it.
             directory = base_uri_dir(base_uri)
             if directory is not None:
                 remove_stale_page(directory)
@@ -192,15 +196,19 @@ if WEBKIT is not None:
                     try:
                         page = cache_page_path()
                         page.parent.mkdir(parents=True, exist_ok=True)
+                        html = absolutize_refs(body_html, directory)
                         page.write_text(
-                            absolutize_refs(body_html, directory),
+                            html.replace(MATHJAX_PLACEHOLDER,
+                                         mathjax_inline_script() or ""),
                             encoding="utf-8")
                         self._last_page_path = page
                         self.view.load_uri(file_uri(page))
                         return
                     except Exception:
                         pass
-            self.view.load_html(body_html, base_uri)
+            script = mathjax_inline_script() or ""
+            self.view.load_html(
+                body_html.replace(MATHJAX_PLACEHOLDER, script), base_uri)
 
         def cleanup(self):
             if self._last_page_path is None:

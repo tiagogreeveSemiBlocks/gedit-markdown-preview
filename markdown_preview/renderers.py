@@ -10,8 +10,6 @@ import html as html_mod
 import re
 from pathlib import Path
 
-from .images import file_uri
-
 RENDERERS = {}
 
 
@@ -66,20 +64,51 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
 
 
 MATHJAX_VENDOR = Path(__file__).parent / "vendor" / "tex-mml-svg.js"
+MATHJAX_PLACEHOLDER = "<!--markdown-preview-mathjax-->"
+
+_MATHJAX_SOURCE = None
+_MATHJAX_RESOLVED = False
+
+
+def _log(message):
+    import sys
+    sys.stderr.write("markdown-preview: %s\n" % message)
 
 
 def _mathjax_script(body):
-    """Script tag rendering MathML via the bundled MathJax.
+    """Placeholder comment marking where bundled MathJax gets inlined.
 
-    WebKitGTK has no MathML support, so docutils' math output (a stacked
-    fraction in Firefox) shows up flattened. MathJax SVG output needs no
-    network: the vendored component embeds its fonts and is loaded from
-    the plugin directory over file://. Only injected when the document
-    actually contains math.
+    A placeholder rather than a <script src> tag: the preview widget swaps
+    in the script after every HTML-rewriting pass (reference rewriting
+    would corrupt string literals inside the MathJax source). Only when
+    the document actually contains math — WebKitGTK has no MathML support,
+    so docutils' math output shows up flattened without it.
     """
     if "<math" not in body or not MATHJAX_VENDOR.is_file():
         return ""
-    return ('<script src="%s" async></script>' % file_uri(MATHJAX_VENDOR))
+    return MATHJAX_PLACEHOLDER
+
+
+def mathjax_inline_script():
+    """The vendored MathJax as one inline <script> element (cached).
+
+    Inlined into the page rather than referenced over file://: WebKitGTK's
+    policy on file:// subresources has proven unreliable across versions,
+    while an inline script needs no file access at all. The component is
+    self-contained (SVG output, fonts embedded) — no network, ever.
+    """
+    global _MATHJAX_SOURCE, _MATHJAX_RESOLVED
+    if not _MATHJAX_RESOLVED:
+        _MATHJAX_RESOLVED = True
+        try:
+            source = MATHJAX_VENDOR.read_text(encoding="utf-8")
+        except OSError:
+            source = None
+        if source is not None:
+            _MATHJAX_SOURCE = "<script>%s</script>" % source
+            _log("math detected; inlining bundled MathJax (%d KB)"
+                 % (len(source) // 1024))
+    return _MATHJAX_SOURCE
 
 
 def render_page(body, css):
