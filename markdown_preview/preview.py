@@ -43,6 +43,15 @@ def cache_page_path():
     return config.cache_dir() / PAGE_FILE_NAME
 
 
+def remove_stale_page(directory):
+    """Delete a page file an older plugin version left in the document's
+    directory (pre-1.3.1 releases wrote it there)."""
+    try:
+        (directory / PAGE_FILE_NAME).unlink()
+    except OSError:
+        pass
+
+
 _REL_REF_RE = re.compile(r'\b(src|href)="([^"]+)"', re.IGNORECASE)
 
 
@@ -173,9 +182,12 @@ if WEBKIT is not None:
             # user's git status) and loaded through a real file:// URL so
             # WebKit's file-access settings apply. References that were
             # not inlined are rewritten to absolute file:// URIs because
-            # the page no longer sits next to the document.
+            # the page no longer sits next to the document. Leftovers from
+            # older versions are removed while we are at it.
+            directory = base_uri_dir(base_uri)
+            if directory is not None:
+                remove_stale_page(directory)
             if self._config.get("allow_file_access", True):
-                directory = base_uri_dir(base_uri)
                 if directory is not None and directory.is_dir():
                     try:
                         page = cache_page_path()

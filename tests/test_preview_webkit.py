@@ -125,6 +125,20 @@ class WebKitPreviewTest(unittest.TestCase):
         self.assertEqual(preview_mod.file_uri("/tmp/my dir"),
                          "file:///tmp/my%20dir")
 
+    def test_stale_page_file_in_document_directory_is_removed(self):
+        with tempfile.TemporaryDirectory() as cache, \
+                tempfile.TemporaryDirectory() as doc:
+            old = os.environ.get("MARKDOWN_PREVIEW_CACHE_DIR")
+            os.environ["MARKDOWN_PREVIEW_CACHE_DIR"] = cache
+            self.addCleanup(self._restore_cache_dir, old)
+            stale = Path(doc) / preview_mod.PAGE_FILE_NAME
+            stale.write_text("<p>old render</p>", encoding="utf-8")
+            preview, _ = preview_mod.create_preview()
+            preview.show_html("<p>new</p>", preview_mod.file_uri(doc))
+            self.assertFalse(stale.exists())
+            self.assertTrue(
+                (Path(cache) / preview_mod.PAGE_FILE_NAME).exists())
+
 
 if __name__ == "__main__":
     unittest.main()
