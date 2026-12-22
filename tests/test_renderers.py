@@ -8,7 +8,10 @@ except ImportError:
     install()
 
 from markdown_preview import config
-from markdown_preview.renderers import RENDERERS, FallbackRenderer, get_renderer, render_page
+from markdown_preview.renderers import (
+    RENDERERS, FallbackRenderer, get_renderer, render_page,
+    MATHJAX_VENDOR,
+)
 
 
 class FallbackRendererTest(unittest.TestCase):
@@ -177,3 +180,27 @@ class RstRendererTest(unittest.TestCase):
         cfg = {"renderer": "rst"}
         r = get_renderer(cfg, "markdown")
         self.assertEqual(r.NAME, "rst")
+
+
+class MathJaxInjectionTest(unittest.TestCase):
+    MATHML = ('<math xmlns="http://www.w3.org/1998/Math/MathML">'
+              '<mfrac><mi>a</mi><mi>b</mi></mfrac></math>')
+
+    def test_math_body_injects_bundled_mathjax(self):
+        self.assertTrue(MATHJAX_VENDOR.is_file())
+        page = render_page("<p>" + self.MATHML + "</p>", "")
+        self.assertIn("tex-mml-svg.js", page)
+        self.assertIn('src="file://', page)
+
+    def test_plain_body_has_no_mathjax(self):
+        page = render_page("<p>no math here</p>", "")
+        self.assertNotIn("tex-mml-svg.js", page)
+
+    def test_rst_fraction_produces_mathml_and_mathjax(self):
+        from markdown_preview.renderers import RstRenderer
+        if not getattr(RstRenderer, "__module__", ""):
+            self.skipTest("no rst renderer")
+        body = RstRenderer().render("Ratio :math:`\\frac{a}{b}`.")
+        self.assertIn("<mfrac>", body)
+        page = render_page(body, "")
+        self.assertIn("tex-mml-svg.js", page)

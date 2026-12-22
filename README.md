@@ -26,6 +26,14 @@ Toggle a bottom panel (Ctrl+Alt+M) that re-renders your document as you type.
   format is picked from the file extension/language.
 - User CSS themes: override or add themes from a config directory
 
+## Math in reStructuredText
+
+`:math:` roles and `.. math::` directives are converted to MathML by
+docutils. WebKitGTK has no MathML support, so the preview injects the
+MathJax copy bundled in `markdown_preview/vendor/` (SVG output, fonts
+embedded) whenever a document contains math. It is loaded from the plugin
+directory over `file://` — the preview still makes no network connections.
+
 ## Compatibility
 
 Works with gedit 3.36 through 49, on both GTK3 and GTK4 builds — detected at

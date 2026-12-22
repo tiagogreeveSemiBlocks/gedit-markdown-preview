@@ -8,6 +8,9 @@ plugin start and become available through the ``renderer`` config key.
 
 import html as html_mod
 import re
+from pathlib import Path
+
+from .images import file_uri
 
 RENDERERS = {}
 
@@ -56,13 +59,32 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
   }});
 }})();
 </script>
+{mathjax}
 </body>
 </html>
 """
 
 
+MATHJAX_VENDOR = Path(__file__).parent / "vendor" / "tex-mml-svg.js"
+
+
+def _mathjax_script(body):
+    """Script tag rendering MathML via the bundled MathJax.
+
+    WebKitGTK has no MathML support, so docutils' math output (a stacked
+    fraction in Firefox) shows up flattened. MathJax SVG output needs no
+    network: the vendored component embeds its fonts and is loaded from
+    the plugin directory over file://. Only injected when the document
+    actually contains math.
+    """
+    if "<math" not in body or not MATHJAX_VENDOR.is_file():
+        return ""
+    return ('<script src="%s" async></script>' % file_uri(MATHJAX_VENDOR))
+
+
 def render_page(body, css):
-    return PAGE_TEMPLATE.format(css=css, body=body)
+    return PAGE_TEMPLATE.format(css=css, body=body,
+                                mathjax=_mathjax_script(body))
 
 
 def esc(text):
