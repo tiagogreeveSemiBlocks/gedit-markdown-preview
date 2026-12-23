@@ -2,6 +2,7 @@
 
 import re
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 from urllib.parse import unquote, urlparse
@@ -37,6 +38,10 @@ else:
 
 
 PAGE_FILE_NAME = ".gedit-markdown-preview.html"
+
+
+def _log(message):
+    sys.stderr.write("markdown-preview: %s\n" % message)
 
 
 def cache_page_path():
@@ -135,6 +140,7 @@ if WEBKIT is not None:
             self._config = config or {}
             self._last_page_path = None
             self._pending_fraction = None
+            self._has_math = False
             self.view = WebKit2.WebView()
             self._configure_settings()
             try:
@@ -188,6 +194,7 @@ if WEBKIT is not None:
             # placeholder is replaced last, after reference rewriting,
             # with the script inlined: an inline script needs no file
             # access, so WebKit's file policy cannot block it.
+            self._has_math = MATHJAX_PLACEHOLDER in body_html
             directory = base_uri_dir(base_uri)
             if directory is not None:
                 remove_stale_page(directory)
@@ -248,6 +255,53 @@ if WEBKIT is not None:
             if frac is not None:
                 self._pending_fraction = None
                 self._apply_fraction(frac)
+            if self._has_math:
+                GLib.timeout_add(1200, self._report_mathjax_status)
+
+        def _report_mathjax_status(self):
+            """Force typesetting if MathJax's startup pass did not run,
+            then log whether MathJax actually executed in the webview."""
+            force = (
+                "if (typeof MathJax !== 'undefined' && MathJax.startup && "
+                "MathJax.startup.document && "
+                "!document.body.hasAttribute('data-mdp-forced')) {"
+                "document.body.setAttribute('data-mdp-forced', '1');"
+                "MathJax.typesetPromise()['catch'](function () {});}")
+            try:
+                if GTK4:
+                    self.view.evaluate_javascript(
+                        force, -1, None, None, None, None, None)
+                else:
+                    self.view.run_javascript(force, None, None, None)
+            except Exception:
+                pass
+            status = (
+                "(typeof MathJax === 'undefined' ? 'nojax' : 'jax') + ':' + "
+                "document.querySelectorAll('mjx-container').length + ':' + "
+                "document.querySelectorAll('math').length")
+            GLib.timeout_add(400, self._read_mathjax_status, status)
+            return False
+
+        def _read_mathjax_status(self, script):
+            try:
+                if GTK4:
+                    self.view.evaluate_javascript(
+                        script, -1, None, None, None,
+                        self._on_mathjax_status, None)
+                else:
+                    self.view.run_javascript(
+                        script, None, self._on_mathjax_status, None)
+            except Exception as exc:
+                _log("mathjax status check failed: %s" % exc)
+            return False
+
+        def _on_mathjax_status(self, view, result, user_data=None):
+            try:
+                text = result.get_js_value().to_string()
+            except Exception as exc:
+                text = "unavailable (%s)" % exc
+            _log("mathjax status: %s" % text)
+            return False
 
         def _apply_fraction(self, frac):
             if frac is None:

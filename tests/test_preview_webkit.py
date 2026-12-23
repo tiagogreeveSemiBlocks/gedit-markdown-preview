@@ -164,3 +164,34 @@ if __name__ == "__main__":
             self.assertIn("MathJax", written)
             self.assertNotIn("<script src=", written)
             self.assertNotIn("https://www.mathjax.org", written)
+
+    def test_math_page_sends_mathjax_status_scripts(self):
+        from markdown_preview.renderers import (
+            MATHJAX_PLACEHOLDER, render_page,
+        )
+        with tempfile.TemporaryDirectory() as cache, \
+                tempfile.TemporaryDirectory() as doc:
+            old = os.environ.get("MARKDOWN_PREVIEW_CACHE_DIR")
+            os.environ["MARKDOWN_PREVIEW_CACHE_DIR"] = cache
+            self.addCleanup(self._restore_cache_dir, old)
+            mathml = ('<math xmlns="http://www.w3.org/1998/Math/MathML">'
+                      '<mfrac><mi>a</mi><mi>b</mi></mfrac></math>')
+            preview, _ = preview_mod.create_preview()
+            preview.show_html(
+                render_page("<p>" + mathml + "</p>", ""),
+                preview_mod.file_uri(doc))
+            self.assertTrue(preview._has_math)
+            preview._report_mathjax_status()
+            joined = "\n".join(preview.view.scripts)
+            self.assertIn("typesetPromise", joined)
+            self.assertIn("mjx-container", joined)
+
+    def test_page_without_math_skips_mathjax_status(self):
+        with tempfile.TemporaryDirectory() as cache, \
+                tempfile.TemporaryDirectory() as doc:
+            old = os.environ.get("MARKDOWN_PREVIEW_CACHE_DIR")
+            os.environ["MARKDOWN_PREVIEW_CACHE_DIR"] = cache
+            self.addCleanup(self._restore_cache_dir, old)
+            preview, _ = preview_mod.create_preview()
+            preview.show_html("<p>plain</p>", preview_mod.file_uri(doc))
+            self.assertFalse(preview._has_math)
