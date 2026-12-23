@@ -6,7 +6,9 @@ providing ``render(text) -> html``. Third parties can drop new renderers into
 plugin start and become available through the ``renderer`` config key.
 """
 
+import base64
 import html as html_mod
+import io
 import re
 from pathlib import Path
 
@@ -106,6 +108,96 @@ def _log(message):
     sys.stderr.write("markdown-preview: %s\n" % message)
 
 
+_MATH_SPAN_RE = re.compile(r'<span class="math">(.*?)</span>', re.DOTALL)
+_MATH_DIV_RE = re.compile(r'<div class="math">\n?(.*?)\n?</div>', re.DOTALL)
+_MATH_CACHE = {}
+_MPL_STATE = None
+
+# docutils' MathJax output hands us the raw LaTeX. matplotlib's mathtext
+# (pure Python, offline) renders it to SVG, so the preview needs no
+# JavaScript and no WebKit math support at all. mathtext understands a
+# LaTeX subset: environment wrappers are stripped and common unicode
+# characters mapped to LaTeX idioms before parsing.
+_UNICODE_MAP = (("°", "^{\\circ}"), ("µ", "\\mu "),
+                ("×", "\\times "), ("−", "-"))
+
+
+def _clean_latex(tex):
+    tex = tex.replace("\\(", "").replace("\\)", "").strip()
+    tex = re.sub(r"\\(begin|end)\{[A-Za-z]+\*?\}", "", tex)
+    for char, replacement in _UNICODE_MAP:
+        tex = tex.replace(char, replacement)
+    return " ".join(tex.split())
+
+
+def _matplotlib_ready():
+    global _MPL_STATE
+    if _MPL_STATE is None:
+        try:
+            import matplotlib
+            matplotlib.use("Agg")
+            from matplotlib.backends.backend_agg import FigureCanvasAgg
+            from matplotlib.figure import Figure
+            _MPL_STATE = True
+        except Exception:
+            _MPL_STATE = False
+    return _MPL_STATE
+
+
+def _latex_to_svg(latex):
+    key = latex
+    if key in _MATH_CACHE:
+        return _MATH_CACHE[key]
+    try:
+        from matplotlib.backends.backend_agg import FigureCanvasAgg
+        from matplotlib.figure import Figure
+        fig = Figure()
+        FigureCanvasAgg(fig)
+        fig.text(0.5, 0.5, "$%s$" % latex, fontsize=12,
+                 ha="center", va="center")
+        buf = io.BytesIO()
+        fig.savefig(buf, format="svg", bbox_inches="tight",
+                    pad_inches=0.02, transparent=True)
+        svg = buf.getvalue()
+    except Exception:
+        _MATH_CACHE[key] = None
+        return None
+    _MATH_CACHE[key] = svg
+    return svg
+
+
+def _math_img(latex, display):
+    svg = _latex_to_svg(latex)
+    if svg is None:
+        return None
+    uri = "data:image/svg+xml;base64," + base64.b64encode(svg).decode("ascii")
+    style = ("display:block;margin:0.5em auto" if display
+             else "vertical-align:-0.45em")
+    return ('<img class="math-img" alt="%s" src="%s" style="%s">'
+            % (html_mod.escape(latex, quote=True), uri, style))
+
+
+def math_spans_to_svg(body):
+    """Replace docutils' raw-LaTeX math spans with SVG rendered by
+    matplotlib. Unrenderable formulas are left untouched (they still show
+    their LaTeX and the MathJax fallback may pick them up)."""
+    if 'class="math"' not in body:
+        return body
+
+    def repl(match, display):
+        latex = _clean_latex(html_mod.unescape(match.group(1)))
+        if not latex:
+            return match.group(0)
+        img = _math_img(latex, display)
+        if img is None:
+            return match.group(0)
+        return img
+
+    body = _MATH_SPAN_RE.sub(lambda m: repl(m, False), body)
+    body = _MATH_DIV_RE.sub(lambda m: repl(m, True), body)
+    return body
+
+
 def _mathjax_script(body):
     """Placeholder comment marking where bundled MathJax gets inlined.
 
@@ -115,7 +207,8 @@ def _mathjax_script(body):
     the document actually contains math — WebKitGTK has no MathML support,
     so docutils' math output shows up flattened without it.
     """
-    if "<math" not in body or not MATHJAX_VENDOR.is_file():
+    has_math = "<math" in body or 'class="math"' in body
+    if not has_math or not MATHJAX_VENDOR.is_file():
         return ""
     return MATHJAX_PLACEHOLDER
 
@@ -344,6 +437,12 @@ class RstRenderer:
                                 # opens ("unicode" here breaks them).
                                 "input_encoding": "utf-8",
                                 "halt_level": 5,
+                                # Pass LaTeX through as class="math" spans
+                                # instead of docutils' limited MathML
+                                # conversion (which rejects environments and
+                                # unicode and logs "Unrecognized formula").
+                                # math_svg.py renders these to SVG in Python.
+                                "math_output": "MathJax file:///no-mathjax-url",
                             })["html_body"]
                     except Exception:
                         continue
@@ -355,4 +454,5 @@ class RstRenderer:
         """Render rst text; source_path enables include/relative paths."""
         if self._publish is None:
             return self._NO_DOCUTILS
-        return self._publish(text, source_path)
+        body = self._publish(text, source_path)
+        return math_spans_to_svg(body)

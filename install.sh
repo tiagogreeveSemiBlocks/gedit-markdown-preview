@@ -27,6 +27,8 @@ else
     || echo "NOTE: python3-markdown not found; the fallback renderer will be used."
   "$PYTHON" -c "import docutils" 2>/dev/null \
     || echo "NOTE: python3-docutils not found; reStructuredText previews need it (sudo apt install python3-docutils)."
+  "$PYTHON" -c "import matplotlib" 2>/dev/null \
+    || echo "NOTE: python3-matplotlib not found; rst math will render via bundled MathJax instead of crisp SVG (sudo apt install python3-matplotlib)."
 fi
 
 if [[ "${1:-}" == "--system" ]]; then

@@ -232,3 +232,47 @@ class RstIncludeTest(unittest.TestCase):
         from markdown_preview.renderers import RstRenderer
         body = RstRenderer().render(".. include:: part.txt\n")
         self.assertIn("system-message", body)
+
+
+class RstSvgMathTest(unittest.TestCase):
+    """rst math renders to SVG in Python (matplotlib), no JS involved."""
+
+    def setUp(self):
+        from markdown_preview import renderers as rm
+        if not rm._HAS_DOCUTILS:
+            self.skipTest("docutils not installed")
+
+    def test_frac_becomes_svg_img(self):
+        from markdown_preview.renderers import RstRenderer
+        body = RstRenderer().render(
+            ".. math::\n\n   a = \\frac{1}{2} b\n")
+        self.assertIn('<img class="math-img"', body)
+        self.assertIn("data:image/svg+xml;base64,", body)
+        self.assertNotIn("<math", body)
+        self.assertNotIn('class="math"', body)
+
+    def test_inline_math_becomes_svg_img(self):
+        from markdown_preview.renderers import RstRenderer
+        body = RstRenderer().render(
+            "Speed: :math:`v = \\frac{s}{t}` km/h.\n")
+        self.assertIn('<img class="math-img"', body)
+        self.assertNotIn("<math", body)
+
+    def test_environment_and_degree_are_mapped(self):
+        from markdown_preview.renderers import RstRenderer
+        body = RstRenderer().render(
+            ".. math::\n\n   \\begin{equation*}\n"
+            "   T = 85\\,°C\n   \\end{equation*}\n")
+        self.assertIn('alt="T = 85\\,^{\\circ}C"', body)
+
+    def test_unrenderable_math_stays_visible(self):
+        from markdown_preview.renderers import RstRenderer
+        body = RstRenderer().render(
+            ".. math::\n\n   \\notamathtextcommand{\\bad}\n")
+        self.assertIn("class=\"math\"", body)
+
+    def test_no_mathjax_when_svg_rendered(self):
+        from markdown_preview import renderers as rm
+        from markdown_preview.renderers import RstRenderer
+        body = RstRenderer().render(".. math::\n\n   x = 1\n")
+        self.assertEqual(rm._mathjax_script(body), "")
