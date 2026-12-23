@@ -73,7 +73,7 @@ def build(source_dir, out_dir, cfg=None):
     try:
         completed = subprocess.run(
             command + ["-b", "html", "-q", str(source_dir), str(out_dir)],
-            capture_output=True, text=True, timeout=120)
+            capture_output=True, text=True, timeout=120, cwd=source_dir)
     except (OSError, subprocess.TimeoutExpired) as exc:
         _log("sphinx build error: %s" % exc)
         return 1

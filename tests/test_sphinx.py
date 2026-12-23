@@ -137,6 +137,22 @@ class BuildTest(SphinxProjectMixin, unittest.TestCase):
             str(Path(self._tmp.name) / "elsewhere.rst"),
             str(self.project), out_dir))
 
+    def test_build_runs_from_source_directory(self):
+        project = Path(self._tmp.name) / "cwdext"
+        project.mkdir()
+        (project / "conf.py").write_text(
+            "import sys\n"
+            "sys.path.insert(0, '.')\n"
+            "project = 'cwdext'\n"
+            "extensions = ['myext']\n"
+            "root_doc = 'index'\n")
+        (project / "myext.py").write_text(
+            "def setup(app):\n"
+            "    return {'version': '0.1'}\n")
+        (project / "index.rst").write_text("Title\n=====\n\nBody.\n")
+        out_dir = sphinx_mod.build_dir_for(str(project))
+        self.assertEqual(sphinx_mod.build(str(project), out_dir), 0)
+
 
 class SphinxRenderTest(SphinxProjectMixin, unittest.TestCase):
     def test_render_loads_built_sphinx_page(self):
