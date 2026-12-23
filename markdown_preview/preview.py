@@ -217,6 +217,17 @@ if WEBKIT is not None:
             self.view.load_html(
                 body_html.replace(MATHJAX_PLACEHOLDER, script), base_uri)
 
+        def show_file(self, path):
+            """Load an externally generated page (Sphinx build output).
+
+            The page belongs to its build directory, not to the plugin, so
+            it is not registered for cleanup; the webview navigates it
+            directly and relative links (toctree, _static assets, sibling
+            pages) resolve inside the build directory.
+            """
+            self._last_page_path = None
+            self.view.load_uri(file_uri(path))
+
         def cleanup(self):
             if self._last_page_path is None:
                 return
@@ -351,6 +362,9 @@ class BrowserPreview(Gtk.Box):
     def show_html(self, body_html, base_uri=None):
         self._path.write_text(body_html, encoding="utf-8")
         self._open()
+
+    def show_file(self, path):
+        subprocess.Popen(["xdg-open", str(path)])
 
     def _open(self):
         subprocess.Popen(["xdg-open", str(self._path)])

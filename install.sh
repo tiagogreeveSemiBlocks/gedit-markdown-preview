@@ -68,6 +68,8 @@ DEFAULTS = {
     "panel_side": "bottom",
     "allow_file_access": True,
     "clear_on_non_markdown": True,
+    "sphinx_mode": "auto",
+    "sphinx_build_cmd": "",
 }
 
 path = sys.argv[1]
@@ -100,7 +102,9 @@ else
   "open_mode": "panel",
   "panel_side": "bottom",
   "allow_file_access": true,
-  "clear_on_non_markdown": true
+  "clear_on_non_markdown": true,
+  "sphinx_mode": "auto",
+  "sphinx_build_cmd": ""
 }
 EOF
   echo "Created config: $CONFIG_DIR/config.json"

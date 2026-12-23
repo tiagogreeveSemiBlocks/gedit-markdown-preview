@@ -17,6 +17,8 @@ DEFAULTS = {
     "panel_side": "bottom",
     "allow_file_access": True,
     "clear_on_non_markdown": True,
+    "sphinx_mode": "auto",
+    "sphinx_build_cmd": "",
 }
 
 

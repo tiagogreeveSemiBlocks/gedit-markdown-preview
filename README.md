@@ -118,6 +118,37 @@ start:
 | `allow_file_access` | boolean | Let the preview load local files (relative images, etc.). Set to `false` to forbid the preview from reading any file from disk; relative images then appear broken |
 | `render_mode` | `auto` or `manual` | `auto` re-renders as you type; `manual` renders only on the preview's refresh button, tab switches and the toggle shortcut |
 | `clear_on_non_markdown` | boolean | Empty the preview when you switch to a non-Markdown tab (default `true`) |
+| `sphinx_mode` | `auto` or `off` | `auto`: when the document lives in a Sphinx project (a `conf.py` in its directory or an ancestor), build the project and show the built page instead of rendering the single file; `off`: always use the single-file renderer |
+| `sphinx_build_cmd` | string | Override the sphinx command, e.g. `/path/to/venv/bin/sphinx-build`. Default: find `sphinx-build` on PATH (a virtualenv active when gedit is launched is used), then `python -m sphinx` |
+
+## Sphinx projects
+
+When you open a document inside a Sphinx project, the plugin detects the
+nearest `conf.py`, runs an incremental `sphinx-build -b html` into its cache
+directory, and shows the built page for the current document. That means:
+
+- **Multiple files and a real TOC**: the built page carries the project's
+  toctree, sidebar and cross-references; clicking a link navigates the
+  preview to that page.
+- **Your `conf.py` is used as-is**: theme, extensions, `html_theme_options`,
+  math settings — whatever the build produces is what you preview.
+- **Incremental builds**: only changed files rebuild, so re-renders stay
+  fast on small edits.
+
+Two things to know:
+
+- **Sphinx builds from disk**, so the preview shows the last *saved* state
+  of the file, not unsaved keystrokes (unlike the single-file renderer).
+  Save (`Ctrl+S`) to update the preview.
+- The build runs with gedit's environment. If you launch gedit from a
+  terminal with your project's virtualenv active, its `sphinx-build` and
+  extensions are found automatically; otherwise point `sphinx_build_cmd`
+  at the venv's binary.
+
+Set `sphinx_mode` to `off` to always use the single-file renderer. When
+detection fails for a specific file (no page built, e.g. a partial included
+via `.. include::`, or the build errors), the plugin falls back to rendering
+the single file with docutils.
 
 ## Extending
 

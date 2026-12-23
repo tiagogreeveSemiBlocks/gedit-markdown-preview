@@ -5,7 +5,7 @@ import sys
 import traceback
 
 from .compat import GEDIT_MAJOR, GEDIT_MINOR, GTK4, GTK_DEP, GTK_MISMATCH, GTK_SOURCE, Gdk, Gedit, Gio, GLib, GObject, Gtk, PeasGtk, Tepl  # noqa: F401
-from . import config
+from . import config, sphinx as sphinx_mod
 from .images import inline_images
 from .preferences import show_preferences
 from .preview import WEBKIT, BrowserPreview, create_preview, file_uri
@@ -16,7 +16,7 @@ RST_EXTS = (".rst", ".rest")
 ACTION_NAME = "markdown-preview-toggle"
 PREFS_ACTION_NAME = "markdown-preview-preferences"
 PANEL_ITEM_NAME = "markdown-preview"
-PLUGIN_VERSION = "1.5.0"
+PLUGIN_VERSION = "1.6.0"
 
 
 def _log(message):
@@ -416,6 +416,9 @@ class WindowHelper(GObject.Object):
             except Exception:
                 doc_path = None
 
+        if self._sphinx_enabled() and self._render_sphinx_page(doc_path):
+            return
+
         renderer = get_renderer(self.config, _tab_format(tab))
         try:
             if doc_path and _accepts_source_path(renderer):
@@ -446,6 +449,44 @@ class WindowHelper(GObject.Object):
         self._widget.show_html(page, base_uri)
         if fraction is not None:
             GLib.idle_add(self._widget.set_scroll_fraction, fraction)
+
+    def _sphinx_enabled(self):
+        return str(self.config.get("sphinx_mode", "auto")).lower() != "off"
+
+    def _render_sphinx_page(self, doc_path):
+        """Build the surrounding Sphinx project and show the current page.
+
+        Returns False when doc_path is not part of a Sphinx project, sphinx
+        is unavailable, the build produced no page for this document, or the
+        display failed — the caller then falls back to the single-file
+        renderer. Sphinx builds from disk, so the preview shows the saved
+        file, not unsaved buffer edits.
+        """
+        if not doc_path:
+            return False
+        try:
+            source_dir = sphinx_mod.find_project(doc_path)
+            if source_dir is None:
+                return False
+            out_dir = sphinx_mod.build_dir_for(source_dir)
+            rc = sphinx_mod.build(source_dir, out_dir)
+            if rc != 0:
+                _log("sphinx build failed (rc=%s); showing last good page "
+                     "if one exists" % rc)
+            page = sphinx_mod.output_page(doc_path, source_dir, out_dir)
+            if page is None:
+                return False
+            fraction = None
+            if self._is_webkit and self.config.get("sync_scroll", True):
+                fraction = self._widget.scroll_fraction()
+            self._widget.show_file(page)
+            if fraction is not None:
+                GLib.idle_add(self._widget.set_scroll_fraction, fraction)
+            return True
+        except Exception:
+            _log("sphinx rendering failed; falling back to single-file render")
+            traceback.print_exc(file=sys.stderr)
+            return False
 
     def _resolve_css(self):
         theme = self.config.get("theme", "auto")
